@@ -9,14 +9,15 @@
     "jsxImportSource": "react",
     "types": [
       "npm:@types/toastr",
-      "npm:@types/localforage",
-      "npm:@types/moment",
+      "npm:localforage",
+      "npm:moment",
       "npm:@types/react",
       "npm:@types/react-dom",
       "./types/sillytavern_global.d.ts",
       "./types/sillytavern_context.d.ts",
       "./src/global.d.ts"
-    ]
+    ],
+    "skipLibCheck": true
   },
   "tasks": {
     "sync:types": "deno run --allow-net --allow-env --allow-read --allow-write workspace-utils.ts sync:globalTypes",
@@ -25,6 +26,12 @@
     "clear:cache": "deno cache --reload src/index.ts"
   },
   "importMap": "./import_map.json",
-  "nodeModulesDir": true,
-  "extraImports": []
+  "nodeModulesDir": "auto",
+  "extraImports": [],
+  "lint": {
+    "exclude": [
+      "./types/**/*",
+      "./dist/**/*"
+    ]
+  }
 }

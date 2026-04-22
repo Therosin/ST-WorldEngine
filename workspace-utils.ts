@@ -3,7 +3,7 @@
  * It helps maintain an up-to-date and well-structured development environment for building SillyTavern extensions using Deno and TypeScript.
  */
 
-import * as esbuild from 'npm:esbuild';
+import * as esbuild from 'esbuild';
 
 // original type definitions from SillyTavern repository
 const GLOBAL_TYPES_URL = "https://raw.githubusercontent.com/SillyTavern/SillyTavern/release/public/global.d.ts";
@@ -56,7 +56,6 @@ const fixGlobalTypes = (content: string): string => {
     return content;
 };
 
-
 const updateGlobalTypes = async (): Promise<void> => {
     console.log("🔄 Fetching the latest type definitions from SillyTavern...");
     try {
@@ -85,13 +84,14 @@ const updateImportMap = async (): Promise<void> => {
     console.log("🔄 Updating import map...");
     try {
         const imports = {
-            "react": "https://esm.sh/react@18.3.1",
-            "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime",
-            "react-dom": "https://esm.sh/react-dom",
-            "react-dom/client": "https://esm.sh/react-dom/client",
+            "react": "https://esm.sh/react@18.3.1?bundle&target=es2022",
+            "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime?bundle&target=es2022",
+            "react-dom": "https://esm.sh/react-dom@18.3.1?bundle&target=es2022&deps=react@18.3.1",
+            "react-dom/client": "https://esm.sh/react-dom@18.3.1/client?bundle&target=es2022&deps=react@18.3.1",
             "jquery": "https://esm.sh/jquery@latest",
-            "sillytavern/global": "./types/sillytavern_global.d.ts",
-            "sillytavern/script": "https://raw.githubusercontent.com/SillyTavern/SillyTavern/release/public/script.js"
+            "localforage": "https://esm.sh/localforage@1.10.0",
+            "moment": "https://esm.sh/moment@2.30.1",
+            "sillytavern/global": "./types/sillytavern_global.d.ts"
         };
         await writeTextFile("./import_map.json", JSON.stringify({ imports }, null, 2));
         console.log(`✅ Import map updated successfully.`);
@@ -100,10 +100,60 @@ const updateImportMap = async (): Promise<void> => {
     }
 };
 
+const loadImportMap = async (): Promise<Record<string, string>> => {
+    const content = await Deno.readTextFile("./import_map.json");
+    const parsed = JSON.parse(content) as { imports?: Record<string, string> };
+    return parsed.imports ?? {};
+};
+
+const createImportMapPlugin = (imports: Record<string, string>): esbuild.Plugin => ({
+    name: "import-map-http",
+    setup(build) {
+        build.onResolve({ filter: /.*/ }, (args) => {
+            const mapped = imports[args.path];
+            if (mapped && /^https?:\/\//.test(mapped)) {
+                return {
+                    path: mapped,
+                    namespace: "http-url",
+                };
+            }
+
+            if (/^https?:\/\//.test(args.path)) {
+                return {
+                    path: args.path,
+                    namespace: "http-url",
+                };
+            }
+
+            if (args.namespace === "http-url") {
+                return {
+                    path: new URL(args.path, args.importer).href,
+                    namespace: "http-url",
+                };
+            }
+
+            return null;
+        });
+
+        build.onLoad({ filter: /.*/, namespace: "http-url" }, async (args) => {
+            const response = await fetch(args.path);
+            if (!response.ok) {
+                throw new Error(`Failed to fetch ${args.path}: ${response.status} ${response.statusText}`);
+            }
+
+            return {
+                contents: await response.text(),
+                loader: "js",
+            };
+        });
+    },
+});
+
 // Builds the project using esbuild
 const buildProject = async (): Promise<void> => {
     try {
         console.log("🔨 Building the project with esbuild...");
+        const imports = await loadImportMap();
 
         await esbuild.build({
             entryPoints: ['src/index.ts'],
@@ -112,7 +162,8 @@ const buildProject = async (): Promise<void> => {
             format: 'esm',
             platform: 'browser',
             sourcemap: true,
-            external: ['sillytavern/global', 'sillytavern/script'],
+            external: ['sillytavern/global'],
+            plugins: [createImportMapPlugin(imports)],
         });
 
         console.log("✅ Build succeeded.");

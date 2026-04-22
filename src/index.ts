@@ -1,19 +1,34 @@
-import React from 'react';
-import { createRoot } from 'react-dom/client';
-import ExportShareGptDatasetButton from "./components/ExportShareGptDatasetButton.tsx";
+import React from "react";
+import { createRoot } from "react-dom/client";
+import WorldEnginePanel from "./components/runtime/WorldEnginePanel.tsx";
 
-// Function to render the button component within the DOM using jQuery for insertion
+const PANEL_ID = "worldengine-root";
+const PANEL_MOUNT_SELECTOR = "#right-nav-panel";
+
+function getOrCreateMountPoint(): HTMLDivElement | null {
+  const existingMount = document.querySelector<HTMLDivElement>(`#${PANEL_ID}`);
+  if (existingMount) {
+    return existingMount;
+  }
+
+  const parentElement = document.querySelector(PANEL_MOUNT_SELECTOR);
+  if (!parentElement) {
+    console.warn(`WorldEngine mount point '${PANEL_MOUNT_SELECTOR}' was not found.`);
+    return null;
+  }
+
+  const container = document.createElement("div");
+  container.id = PANEL_ID;
+  parentElement.prepend(container);
+  return container;
+}
+
 jQuery(() => {
-    const parentElement = document.querySelector('#option_select_chat');
-    if (parentElement) {
-        const container = document.createElement('div');
-        parentElement.insertAdjacentElement('afterend', container);
+  const mountPoint = getOrCreateMountPoint();
+  if (!mountPoint) {
+    return;
+  }
 
-        const root = createRoot(container);
-        const element = React.createElement(ExportShareGptDatasetButton, null);
-
-        root.render(element);
-    } else {
-        console.error("Parent element '#option_select_chat' not found");
-    }
+  const root = createRoot(mountPoint);
+  root.render(React.createElement(WorldEnginePanel));
 });
