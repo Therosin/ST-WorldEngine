@@ -5817,37 +5817,423 @@ var { createRoot: gd, hydrateRoot: wd } = vl;
 var kd = vl.default ?? vl;
 
 // src/components/runtime/WorldEnginePanel.tsx
-var WorldEnginePanel = () => {
-  return /* @__PURE__ */ We.createElement("section", { id: "worldengine-panel", className: "worldengine-panel" }, /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__header" }, /* @__PURE__ */ We.createElement("strong", null, "WorldEngine")), /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__body" }, /* @__PURE__ */ We.createElement("p", null, "WorldEngine is loaded."), /* @__PURE__ */ We.createElement("p", null, "Parser, graph loading, and navigation UI are the next implementation steps.")));
+var mutedTextStyle = {
+  opacity: 0.8,
+  margin: 0
+};
+var statusBarStyle = {
+  marginTop: "auto",
+  paddingTop: "0.6rem",
+  borderTop: "1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.1))",
+  fontSize: "0.95em"
+};
+var panelStyle = {
+  display: "flex",
+  flexDirection: "column",
+  flex: "1 1 auto",
+  minHeight: "100%"
+};
+var bodyStyle = {
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.75rem",
+  flex: "1 1 auto",
+  minHeight: "100%"
+};
+var WorldEnginePanel = ({
+  enabled,
+  runtimeStatus,
+  currentLocationTitle,
+  currentLocationDescription
+}) => {
+  const statusLabel = runtimeStatus === "disabled" ? "Disabled" : "Ready";
+  return /* @__PURE__ */ We.createElement("section", { id: "worldengine-panel", className: "worldengine-panel", style: panelStyle }, /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__body", style: bodyStyle }, /* @__PURE__ */ We.createElement("p", { style: mutedTextStyle }, "Core systems are loaded and ready for later SillyTavern world wiring."), enabled ? /* @__PURE__ */ We.createElement(We.Fragment, null, /* @__PURE__ */ We.createElement("p", { style: mutedTextStyle }, "Current location: ", /* @__PURE__ */ We.createElement("strong", null, currentLocationTitle ?? "Not loaded yet")), /* @__PURE__ */ We.createElement("p", { style: mutedTextStyle }, currentLocationDescription ?? "World loading is not connected to SillyTavern data yet, so the viewer is currently acting as a mounted shell.")) : /* @__PURE__ */ We.createElement("p", { style: mutedTextStyle }, "Enable WorldEngine in extension settings to show the runtime viewer."), /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__status", style: statusBarStyle }, /* @__PURE__ */ We.createElement("p", { style: mutedTextStyle }, "Viewer status: ", /* @__PURE__ */ We.createElement("strong", null, statusLabel)))));
 };
 var WorldEnginePanel_default = WorldEnginePanel;
 
+// src/lib/sillytavern/worldEngineSettings.ts
+var WORLDENGINE_SETTINGS_KEY = "worldEngine";
+var DEFAULT_SETTINGS = {
+  enabled: true,
+  generationPromptTemplate: "Generate the next location using the current location, nearby graph context, and established world details. Return only structured location data.",
+  contextInjectionPromptTemplate: "Current location and nearby world state:\n{{world_context}}"
+};
+var listeners = /* @__PURE__ */ new Set();
+function getContext() {
+  return SillyTavern.getContext();
+}
+function cloneSettings(settings) {
+  return {
+    ...settings
+  };
+}
+function getMutableSettings() {
+  const { extensionSettings } = getContext();
+  const existingSettings = extensionSettings[WORLDENGINE_SETTINGS_KEY];
+  if (!existingSettings) {
+    extensionSettings[WORLDENGINE_SETTINGS_KEY] = cloneSettings(DEFAULT_SETTINGS);
+    return extensionSettings[WORLDENGINE_SETTINGS_KEY];
+  }
+  for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
+    const typedKey = key;
+    if (existingSettings[typedKey] === void 0) {
+      existingSettings[typedKey] = value;
+    }
+  }
+  return extensionSettings[WORLDENGINE_SETTINGS_KEY];
+}
+function emitSettingsChanged() {
+  const nextSettings = getWorldEngineSettings();
+  for (const listener of listeners) {
+    listener(nextSettings);
+  }
+}
+function initializeWorldEngineSettings() {
+  return getWorldEngineSettings();
+}
+function getWorldEngineSettings() {
+  return cloneSettings(getMutableSettings());
+}
+function subscribeWorldEngineSettings(listener) {
+  listeners.add(listener);
+  listener(getWorldEngineSettings());
+  return () => {
+    listeners.delete(listener);
+  };
+}
+function setWorldEngineSetting(key, value) {
+  const settings = getMutableSettings();
+  settings[key] = value;
+  getContext().saveSettingsDebounced();
+  emitSettingsChanged();
+}
+
+// src/components/settings/WorldEngineSettingsPanel.tsx
+var drawerHeaderStyle = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between"
+};
+var helperTextStyle = {
+  display: "block",
+  fontSize: "0.85em",
+  opacity: 0.85,
+  marginTop: "0.35rem"
+};
+var textareaStyle = {
+  width: "100%",
+  minHeight: "7rem",
+  resize: "vertical"
+};
+var WorldEngineSettingsPanel = class extends We.Component {
+  unsubscribe = null;
+  constructor(props) {
+    super(props);
+    this.state = {
+      isOpen: false,
+      settings: getWorldEngineSettings()
+    };
+  }
+  componentDidMount() {
+    this.unsubscribe = subscribeWorldEngineSettings((settings) => {
+      this.setState({ settings });
+    });
+  }
+  componentWillUnmount() {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+  }
+  render() {
+    const { isOpen, settings } = this.state;
+    return /* @__PURE__ */ We.createElement("section", { className: "worldengine-settings" }, /* @__PURE__ */ We.createElement("div", { className: "inline-drawer" }, /* @__PURE__ */ We.createElement(
+      "div",
+      {
+        className: "inline-drawer-toggle inline-drawer-header",
+        onClick: () => this.setState((value) => ({ isOpen: !value.isOpen })),
+        style: drawerHeaderStyle
+      },
+      /* @__PURE__ */ We.createElement("strong", null, "WorldEngine"),
+      /* @__PURE__ */ We.createElement(
+        "div",
+        {
+          className: `inline-drawer-icon fa-solid fa-circle-chevron-${isOpen ? "up" : "down"} down`
+        }
+      )
+    ), isOpen && /* @__PURE__ */ We.createElement("div", { className: "inline-drawer-content" }, /* @__PURE__ */ We.createElement("div", { className: "flex-container", style: { flexDirection: "column", gap: "1rem" } }, /* @__PURE__ */ We.createElement("label", { htmlFor: "worldengine-enabled" }, /* @__PURE__ */ We.createElement(
+      "input",
+      {
+        id: "worldengine-enabled",
+        type: "checkbox",
+        checked: settings.enabled,
+        onChange: (event) => setWorldEngineSetting("enabled", event.target.checked)
+      }
+    ), " ", "Enable WorldEngine", /* @__PURE__ */ We.createElement("span", { style: helperTextStyle }, "Disables the mounted runtime viewer without removing stored configuration.")), /* @__PURE__ */ We.createElement("label", { htmlFor: "worldengine-generation-prompt" }, /* @__PURE__ */ We.createElement("strong", null, "Generation Prompt Template"), /* @__PURE__ */ We.createElement("span", { style: helperTextStyle }, "Future location-generation prompt text. Keep it editable so different models can be tuned later.")), /* @__PURE__ */ We.createElement(
+      "textarea",
+      {
+        id: "worldengine-generation-prompt",
+        style: textareaStyle,
+        value: settings.generationPromptTemplate,
+        onChange: (event) => setWorldEngineSetting(
+          "generationPromptTemplate",
+          event.target.value
+        )
+      }
+    ), /* @__PURE__ */ We.createElement("label", { htmlFor: "worldengine-context-prompt" }, /* @__PURE__ */ We.createElement("strong", null, "Context Injection Prompt Template"), /* @__PURE__ */ We.createElement("span", { style: helperTextStyle }, "Future structured prompt prefix for current-location awareness and nearby world context.")), /* @__PURE__ */ We.createElement(
+      "textarea",
+      {
+        id: "worldengine-context-prompt",
+        style: textareaStyle,
+        value: settings.contextInjectionPromptTemplate,
+        onChange: (event) => setWorldEngineSetting(
+          "contextInjectionPromptTemplate",
+          event.target.value
+        )
+      }
+    )))));
+  }
+};
+var WorldEngineSettingsPanel_default = WorldEngineSettingsPanel;
+
 // src/index.ts
-var PANEL_ID = "worldengine-root";
-var PANEL_MOUNT_SELECTOR = "#right-nav-panel";
-function getOrCreateMountPoint() {
-  const existingMount = document.querySelector(`#${PANEL_ID}`);
+var MENU_ENTRY_ID = "option_worldengine_viewer";
+var MENU_INSERT_AFTER_SELECTOR = "#option_select_chat";
+var POPOUT_ID = "worldenginePopout";
+var POPOUT_CONTENT_ID = "worldenginePopoutContent";
+var POPOUT_HEADER_ID = "worldenginePopoutHeader";
+var POPOUT_CLOSE_ID = "worldenginePopoutClose";
+var SETTINGS_ID = "worldengine-settings-root";
+var SETTINGS_MOUNT_SELECTOR = "#extensions_settings";
+var panelRoot = null;
+var settingsRoot = null;
+var panelSettingsUnsubscribe = null;
+function getOrCreateMountPoint(id, parentSelector) {
+  const existingMount = document.querySelector(`#${id}`);
   if (existingMount) {
     return existingMount;
   }
-  const parentElement = document.querySelector(PANEL_MOUNT_SELECTOR);
+  const parentElement = document.querySelector(parentSelector);
   if (!parentElement) {
-    console.warn(`WorldEngine mount point '${PANEL_MOUNT_SELECTOR}' was not found.`);
+    console.warn(`WorldEngine mount point '${parentSelector}' was not found.`);
     return null;
   }
   const container = document.createElement("div");
-  container.id = PANEL_ID;
+  container.id = id;
   parentElement.prepend(container);
   return container;
 }
-jQuery(() => {
-  const mountPoint = getOrCreateMountPoint();
+function getPopout() {
+  return document.querySelector(`#${POPOUT_ID}`);
+}
+function isPopoutOpen() {
+  const popout = getPopout();
+  return !!popout && popout.style.display !== "none";
+}
+function setPopoutVisible(visible) {
+  const popout = getPopout();
+  if (!popout) {
+    return;
+  }
+  popout.style.display = visible ? "flex" : "none";
+}
+function togglePopout() {
+  setPopoutVisible(!isPopoutOpen());
+}
+function removeMenuEntry() {
+  const existingEntry = document.querySelector(`#${MENU_ENTRY_ID}`);
+  existingEntry?.remove();
+}
+function destroyPopout() {
+  const popout = getPopout();
+  if (!popout) {
+    return;
+  }
+  try {
+    jQuery(popout).draggable("destroy");
+  } catch {
+  }
+  popout.remove();
+}
+function attachDragBehavior(popout) {
+  const $popout = jQuery(popout);
+  try {
+    $popout.draggable("destroy");
+  } catch {
+  }
+  $popout.draggable({
+    handle: `#${POPOUT_HEADER_ID}`,
+    containment: "window"
+  });
+}
+function ensurePopout() {
+  const existingPopout = getPopout();
+  if (existingPopout) {
+    return existingPopout;
+  }
+  const popout = document.createElement("div");
+  popout.id = POPOUT_ID;
+  popout.className = "draggable";
+  Object.assign(popout.style, {
+    display: "none",
+    position: "absolute",
+    top: "5.5rem",
+    left: "5.5rem",
+    width: "20rem",
+    minWidth: "18rem",
+    height: "24rem",
+    maxWidth: "calc(100vw - 2rem)",
+    maxHeight: "calc(100vh - 7rem)",
+    overflow: "hidden",
+    borderRadius: "0.75rem",
+    border: "1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.12))",
+    background: "var(--SmartThemeBlurTintColor, rgba(24, 28, 34, 0.97))",
+    boxShadow: "0 10px 26px rgba(0, 0, 0, 0.34)",
+    zIndex: "3500",
+    flex: "0 0 auto",
+    alignItems: "stretch",
+    flexDirection: "column"
+  });
+  const titleBar = document.createElement("div");
+  titleBar.id = POPOUT_HEADER_ID;
+  titleBar.className = "worldengine-popout__header";
+  Object.assign(titleBar.style, {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "0.75rem",
+    padding: "0.55rem 0.7rem",
+    borderBottom: "1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.1))",
+    cursor: "move"
+  });
+  const handle = document.createElement("div");
+  handle.className = "fa-solid fa-grip drag-grabber hoverglow";
+  Object.assign(handle.style, {
+    cursor: "grab",
+    fontSize: "0.95rem",
+    flex: "0 0 auto"
+  });
+  const title = document.createElement("div");
+  title.textContent = "WorldEngine Map";
+  Object.assign(title.style, {
+    fontWeight: "700",
+    flex: "1 1 auto",
+    textAlign: "left"
+  });
+  const closeButton = document.createElement("div");
+  closeButton.id = POPOUT_CLOSE_ID;
+  closeButton.className = "fa-solid fa-circle-xmark hoverglow";
+  closeButton.tabIndex = 0;
+  closeButton.role = "button";
+  Object.assign(closeButton.style, {
+    cursor: "pointer",
+    fontSize: "1rem",
+    flex: "0 0 auto"
+  });
+  closeButton.addEventListener("click", () => setPopoutVisible(false));
+  closeButton.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      setPopoutVisible(false);
+    }
+  });
+  const content = document.createElement("div");
+  content.id = POPOUT_CONTENT_ID;
+  content.className = "worldengine-popout__content";
+  Object.assign(content.style, {
+    display: "flex",
+    flexDirection: "column",
+    flex: "1 1 auto",
+    minHeight: "0",
+    padding: "0.7rem",
+    overflowY: "auto"
+  });
+  titleBar.append(handle, title, closeButton);
+  popout.append(titleBar, content);
+  document.body.append(popout);
+  attachDragBehavior(popout);
+  return popout;
+}
+function ensureMenuEntry() {
+  const existingEntry = document.querySelector(`#${MENU_ENTRY_ID}`);
+  if (existingEntry) {
+    return existingEntry;
+  }
+  const parentElement = document.querySelector(MENU_INSERT_AFTER_SELECTOR);
+  if (!parentElement) {
+    console.warn(`WorldEngine launcher anchor '${MENU_INSERT_AFTER_SELECTOR}' was not found.`);
+    return null;
+  }
+  const container = document.createElement("a");
+  container.id = MENU_ENTRY_ID;
+  container.href = "#";
+  container.addEventListener("click", (event) => {
+    event.preventDefault();
+    togglePopout();
+  });
+  const icon = document.createElement("i");
+  icon.className = "fa-lg fa-solid fa-map";
+  const label = document.createElement("span");
+  label.textContent = "Open WorldEngine Map";
+  container.append(icon, document.createTextNode(" "), label);
+  parentElement.insertAdjacentElement("afterend", container);
+  return container;
+}
+function renderPanel() {
+  const settings = getWorldEngineSettings();
+  if (!panelRoot) {
+    return;
+  }
+  panelRoot.render(
+    We.createElement(WorldEnginePanel_default, {
+      enabled: settings.enabled,
+      runtimeStatus: settings.enabled ? "ready" : "disabled"
+    })
+  );
+}
+function syncWorldEngineRuntime() {
+  const settings = getWorldEngineSettings();
+  if (!settings.enabled) {
+    removeMenuEntry();
+    setPopoutVisible(false);
+    panelRoot?.unmount();
+    panelRoot = null;
+    destroyPopout();
+    return;
+  }
+  ensureMenuEntry();
+  const popout = ensurePopout();
+  const mountPoint = popout.querySelector(`#${POPOUT_CONTENT_ID}`);
   if (!mountPoint) {
     return;
   }
-  const root = gd(mountPoint);
-  root.render(We.createElement(WorldEnginePanel_default));
-});
+  if (!panelRoot) {
+    panelRoot = gd(mountPoint);
+  }
+  renderPanel();
+}
+function setupWorldEnginePanel() {
+  initializeWorldEngineSettings();
+  if (!panelSettingsUnsubscribe) {
+    panelSettingsUnsubscribe = subscribeWorldEngineSettings(() => {
+      syncWorldEngineRuntime();
+    });
+  }
+  syncWorldEngineRuntime();
+}
+function setupWorldEngineSettings() {
+  initializeWorldEngineSettings();
+  const mountPoint = getOrCreateMountPoint(SETTINGS_ID, SETTINGS_MOUNT_SELECTOR);
+  if (!mountPoint) {
+    return;
+  }
+  if (!settingsRoot) {
+    settingsRoot = gd(mountPoint);
+  }
+  settingsRoot.render(We.createElement(WorldEngineSettingsPanel_default));
+}
+export {
+  setupWorldEnginePanel,
+  setupWorldEngineSettings
+};
 /*! Bundled license information:
 
 react/cjs/react.production.min.js:

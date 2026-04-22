@@ -5,7 +5,7 @@
   "homePage": "https://github.com/Therosin/ST-WorldEngine",
   "auto_update": false,
   "loading_order": 5,
-  "js": "dist/extension.js",
+  "js": "index.js",
   "requires": [],
   "optional": []
 }

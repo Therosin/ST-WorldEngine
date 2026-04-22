@@ -50,9 +50,9 @@ tasks:
       Are you sure?
     deps: [build]
     cmds:
-      - "{{.ps}} -NoProfile -Command \"if (-not $env:ST_EXTENSIONS_DIR) { throw 'ST_EXTENSIONS_DIR is not set. Copy .env.example to .env and configure it.' }\""
       - "{{.ps}} -NoProfile -Command \"New-Item -ItemType Directory -Force -Path '{{.push_target}}' | Out-Null\""
       - "{{.ps}} -NoProfile -Command \"Copy-Item -Path './manifest.json' -Destination '{{.push_target}}/manifest.json' -Force\""
+      - "{{.ps}} -NoProfile -Command \"Copy-Item -Path './index.js' -Destination '{{.push_target}}/index.js' -Force\""
       - "{{.ps}} -NoProfile -Command \"New-Item -ItemType Directory -Force -Path '{{.push_target}}/dist' | Out-Null\""
       - "{{.ps}} -NoProfile -Command \"Copy-Item -Path './dist/*' -Destination '{{.push_target}}/dist' -Recurse -Force\""
 
