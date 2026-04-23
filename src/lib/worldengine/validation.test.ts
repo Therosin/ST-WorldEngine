@@ -19,6 +19,45 @@ Deno.test("validateWorldEngineDoc rejects locations missing required fields", ()
   assertMatch(result.warning?.message ?? "", /missing a title/i);
 });
 
+Deno.test("validateWorldEngineDoc accepts location docs with spaceKind and invalidDirections", () => {
+  const result = validateWorldEngineDoc({
+    kind: "location",
+    id: "guest-bedroom",
+    title: "Guest Bedroom",
+    spaceKind: "room",
+    invalidDirections: ["north", "east", "west"],
+    description: "A modest upstairs bedroom.",
+    tags: ["private"],
+  });
+
+  assertEquals(result.valid, true);
+});
+
+Deno.test("validateWorldEngineDoc accepts entrance spaceKind", () => {
+  const result = validateWorldEngineDoc({
+    kind: "location",
+    id: "front-foyer",
+    title: "Front Foyer",
+    spaceKind: "entrance",
+    description: "A compact foyer just inside the front doors.",
+  });
+
+  assertEquals(result.valid, true);
+});
+
+Deno.test("validateWorldEngineDoc rejects invalid location spaceKind", () => {
+  const result = validateWorldEngineDoc({
+    kind: "location",
+    id: "guest-bedroom",
+    title: "Guest Bedroom",
+    spaceKind: "bedroom",
+    description: "A modest upstairs bedroom.",
+  } as never);
+
+  assertEquals(result.valid, false);
+  assertMatch(result.warning?.message ?? "", /invalid spaceKind/i);
+});
+
 Deno.test("validateWorldEngineDoc rejects invalid graph id", () => {
   const result = validateWorldEngineDoc({
     kind: "graph",

@@ -71,10 +71,25 @@ class WorldEngineSettingsPanel extends React.Component<
                   </span>
                 </label>
 
+                <label htmlFor="worldengine-enable-autogeneration">
+                  <input
+                    id="worldengine-enable-autogeneration"
+                    type="checkbox"
+                    checked={settings.enableAutogeneration}
+                    onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                      setWorldEngineSetting("enableAutogeneration", event.target.checked)}
+                  />
+                  {" "}
+                  Enable Autogeneration
+                  <span className="worldengine-settings__helper">
+                    Planned default behavior. Turn this off to show a manual Generate button in the runtime panel for early testing.
+                  </span>
+                </label>
+
                 <label htmlFor="worldengine-generation-prompt">
                   <strong>Generation Prompt Template</strong>
                   <span className="worldengine-settings__helper">
-                    Future location-generation prompt text. Keep it editable so different models can be tuned later.
+                    Template used by quiet prompt generation. Supports variables such as {"{{INPUT_JSON}}"}, {"{{world_context}}"}, and {"{{requested_direction}}"}.
                   </span>
                 </label>
                 <textarea
@@ -88,7 +103,7 @@ class WorldEngineSettingsPanel extends React.Component<
                 <label htmlFor="worldengine-context-prompt">
                   <strong>Context Injection Prompt Template</strong>
                   <span className="worldengine-settings__helper">
-                    Future structured prompt prefix for current-location awareness and nearby world context.
+                    Prompt prefix injected ahead of the generation template. Supports the same variable replacement tokens.
                   </span>
                 </label>
                 <textarea

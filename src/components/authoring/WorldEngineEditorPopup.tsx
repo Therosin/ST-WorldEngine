@@ -3,8 +3,10 @@ import type {
   Direction,
   WorldEngineLocationDoc,
   WorldGraphDoc,
+  WorldSpaceKind,
   WorldSlug,
 } from "../../interfaces/WorldEngine.ts";
+import { WORLD_SPACE_KINDS } from "../../interfaces/WorldEngine.ts";
 import {
   buildUniqueLocationId,
   slugifyLocationId,
@@ -48,6 +50,28 @@ function stringifyStringArray(values: string[] | undefined): string {
   return values?.join(", ") ?? "";
 }
 
+function createEmptyInvalidDirectionMap(): Record<Direction, boolean> {
+  return {
+    north: false,
+    east: false,
+    south: false,
+    west: false,
+  };
+}
+
+function getInvalidDirectionMap(values: Direction[] | undefined): Record<Direction, boolean> {
+  const result = createEmptyInvalidDirectionMap();
+  for (const direction of values ?? []) {
+    result[direction] = true;
+  }
+  return result;
+}
+
+function getInvalidDirectionsFromMap(values: Record<Direction, boolean>): Direction[] | undefined {
+  const selected = ALL_DIRECTIONS.filter((direction) => values[direction]);
+  return selected.length > 0 ? selected : undefined;
+}
+
 function withOptionalStringArray(
   location: WorldEngineLocationDoc,
   key: "tags" | "atmosphere" | "notableFeatures",
@@ -62,6 +86,22 @@ function withOptionalStringArray(
   return {
     ...location,
     [key]: value,
+  };
+}
+
+function withOptionalDirectionArray(
+  location: WorldEngineLocationDoc,
+  value: Direction[] | undefined,
+): WorldEngineLocationDoc {
+  if (value === undefined) {
+    const nextLocation = { ...location };
+    delete nextLocation.invalidDirections;
+    return nextLocation;
+  }
+
+  return {
+    ...location,
+    invalidDirections: value,
   };
 }
 
@@ -157,6 +197,11 @@ const WorldEngineEditorPopup: React.FC<WorldEngineEditorPopupProps> = ({
       ? localLocations[initialLocationId].atmosphere
       : undefined,
   ));
+  const [invalidDirections, setInvalidDirections] = useState<Record<Direction, boolean>>(() => getInvalidDirectionMap(
+    initialLocationId && localLocations[initialLocationId]
+      ? localLocations[initialLocationId].invalidDirections
+      : undefined,
+  ));
   const [notableFeaturesInput, setNotableFeaturesInput] = useState(() => stringifyStringArray(
     initialLocationId && localLocations[initialLocationId]
       ? localLocations[initialLocationId].notableFeatures
@@ -177,6 +222,7 @@ const WorldEngineEditorPopup: React.FC<WorldEngineEditorPopupProps> = ({
 
   const syncArrayFieldInputs = useCallback((location: WorldEngineLocationDoc) => {
     setTagsInput(stringifyStringArray(location.tags));
+    setInvalidDirections(getInvalidDirectionMap(location.invalidDirections));
     setAtmosphereInput(stringifyStringArray(location.atmosphere));
     setNotableFeaturesInput(stringifyStringArray(location.notableFeatures));
   }, []);
@@ -248,9 +294,13 @@ const WorldEngineEditorPopup: React.FC<WorldEngineEditorPopupProps> = ({
       return false;
     }
 
+    const locationWithDirections = withOptionalDirectionArray(
+      editedLocation,
+      getInvalidDirectionsFromMap(invalidDirections),
+    );
     const locationDraft = withOptionalStringArray(
       withOptionalStringArray(
-        withOptionalStringArray(editedLocation, "tags", parseStringArray(tagsInput)),
+        withOptionalStringArray(locationWithDirections, "tags", parseStringArray(tagsInput)),
         "atmosphere",
         parseStringArray(atmosphereInput),
       ),
@@ -352,6 +402,7 @@ const WorldEngineEditorPopup: React.FC<WorldEngineEditorPopupProps> = ({
     atmosphereInput,
     editedLocation,
     graphConnections,
+    invalidDirections,
     isNewLocation,
     isStart,
     localGraph,
@@ -527,6 +578,27 @@ const WorldEngineEditorPopup: React.FC<WorldEngineEditorPopupProps> = ({
                     updateLocationField("description", event.target.value)}
                 />
 
+                <label className="worldengine-editor__label" htmlFor="worldengine-editor-space-kind">
+                  Space Kind
+                </label>
+                <select
+                  id="worldengine-editor-space-kind"
+                  className="worldengine-editor__input"
+                  value={editedLocation.spaceKind ?? ""}
+                  onChange={(event: React.ChangeEvent<HTMLSelectElement>) =>
+                    updateLocationField(
+                      "spaceKind",
+                      (event.target.value || undefined) as WorldSpaceKind | undefined,
+                    )}
+                >
+                  <option value="">Unspecified</option>
+                  {WORLD_SPACE_KINDS.map((spaceKind) => (
+                    <option key={spaceKind} value={spaceKind}>
+                      {spaceKind}
+                    </option>
+                  ))}
+                </select>
+
                 <label className="worldengine-editor__label" htmlFor="worldengine-editor-tags">
                   Tags (comma-separated)
                 </label>
@@ -537,6 +609,34 @@ const WorldEngineEditorPopup: React.FC<WorldEngineEditorPopupProps> = ({
                   onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                     setTagsInput(event.target.value)}
                 />
+
+                <label className="worldengine-editor__label" htmlFor="worldengine-editor-invalid-directions">
+                  Invalid Directions
+                </label>
+                <div
+                  id="worldengine-editor-invalid-directions"
+                  className="worldengine-editor__connections"
+                >
+                  {ALL_DIRECTIONS.map((direction) => (
+                    <label
+                      key={direction}
+                      className="worldengine-editor__label worldengine-editor__label--checkbox"
+                      htmlFor={`worldengine-invalid-direction-${direction}`}
+                    >
+                      <input
+                        id={`worldengine-invalid-direction-${direction}`}
+                        type="checkbox"
+                        checked={invalidDirections[direction]}
+                        onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                          setInvalidDirections((previousDirections) => ({
+                            ...previousDirections,
+                            [direction]: event.target.checked,
+                          }))}
+                      />
+                      {direction.charAt(0).toUpperCase()}
+                    </label>
+                  ))}
+                </div>
 
                 <label className="worldengine-editor__label" htmlFor="worldengine-editor-atmosphere">
                   Atmosphere (comma-separated)

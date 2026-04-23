@@ -22,7 +22,41 @@
  * allowing developers to have a full understanding of the properties and methods available within the context.
  */
 
-// Base Context type definition that can be expanded via augmentation
+
+
+/**
+ * Base Context type definition that can be expanded via augmentation
+ */
+interface GenerateQuietPromptParams {
+    quietPrompt?: string;
+    quietToLoud?: boolean;
+    skipWIAN?: boolean;
+    quietImage?: string;
+    quietName?: string;
+    responseLength?: number;
+    forceChId?: number;
+    jsonSchema?: Record<string, unknown>;
+    removeReasoning?: boolean;
+    trimToSentence?: boolean;
+}
+
+interface GenerateRawMessage {
+    role: string;
+    content: string;
+}
+
+interface GenerateRawParams {
+    prompt?: string | GenerateRawMessage[];
+    api?: string | null;
+    instructOverride?: boolean;
+    quietToLoud?: boolean;
+    systemPrompt?: string;
+    responseLength?: number | null;
+    trimNames?: boolean;
+    prefill?: string;
+    jsonSchema?: Record<string, unknown> | null;
+}
+
 interface SillyTavernContext {
     chat: ChatMessage[];
     characters: CharacterData[];
@@ -80,7 +114,9 @@ interface SillyTavernContext {
     extensionSettings: ExtensionSettings;
     ModuleWorkerWrapper: () => void;
     getTokenizerModel: () => string;
-    generateQuietPrompt: () => void;
+    generateQuietPrompt: (params: GenerateQuietPromptParams) => Promise<string>;
+    generateRaw: (params?: GenerateRawParams) => Promise<string>;
+    generateRawData: (params?: GenerateRawParams) => Promise<object | string>;
     writeExtensionField: (field: string, value: any) => void;
     getThumbnailUrl: (characterId: string) => string;
     selectCharacterById: (characterId: string) => void;

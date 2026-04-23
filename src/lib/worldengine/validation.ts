@@ -4,6 +4,7 @@ import type {
   WorldEngineLocationDoc,
   WorldEngineWarning,
   WorldGraphDoc,
+  WorldSpaceKind,
 } from "../../interfaces/WorldEngine.ts";
 
 export interface ValidationResult {
@@ -12,6 +13,7 @@ export interface ValidationResult {
 }
 
 const VALID_DIRECTIONS: Direction[] = ["north", "east", "south", "west"];
+const VALID_SPACE_KINDS: WorldSpaceKind[] = ["room", "interior", "entrance", "building", "path", "hub", "exterior"];
 const VALID_ENTITY_KINDS = new Set(["location", "item", "character"]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -20,6 +22,15 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function isOptionalStringArray(value: unknown): value is string[] | undefined {
   return value === undefined || (Array.isArray(value) && value.every((item) => typeof item === "string"));
+}
+
+function isOptionalDirectionArray(value: unknown): value is Direction[] | undefined {
+  return value === undefined ||
+    (Array.isArray(value) && value.every((item) => VALID_DIRECTIONS.includes(item as Direction)));
+}
+
+function isOptionalSpaceKind(value: unknown): value is WorldSpaceKind | undefined {
+  return value === undefined || VALID_SPACE_KINDS.includes(value as WorldSpaceKind);
 }
 
 function createInvalidDocWarning(
@@ -46,8 +57,19 @@ function validateLocationDoc(doc: Partial<WorldEngineLocationDoc>): ValidationRe
     return { valid: false, warning: createInvalidDocWarning(doc, `Location '${doc.id}' is missing a description.`) };
   }
 
+  if (!isOptionalSpaceKind(doc.spaceKind)) {
+    return {
+      valid: false,
+      warning: createInvalidDocWarning(
+        doc,
+        `Location '${doc.id}' has an invalid spaceKind.`,
+      ),
+    };
+  }
+
   if (
     !isOptionalStringArray(doc.tags) ||
+    !isOptionalDirectionArray(doc.invalidDirections) ||
     !isOptionalStringArray(doc.atmosphere) ||
     !isOptionalStringArray(doc.notableFeatures) ||
     !isOptionalStringArray(doc.items) ||
@@ -57,7 +79,7 @@ function validateLocationDoc(doc: Partial<WorldEngineLocationDoc>): ValidationRe
       valid: false,
       warning: createInvalidDocWarning(
         doc,
-        `Location '${doc.id}' has one or more fields that must be string arrays.`,
+        `Location '${doc.id}' has one or more fields with invalid array values.`,
       ),
     };
   }

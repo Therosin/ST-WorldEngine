@@ -6,6 +6,9 @@ Deno.test("decodeWorldEngineDoc parses valid location YAML", () => {
 kind: location
 id: market-square
 title: Market Square
+spaceKind: hub
+invalidDirections:
+  - south
 description: A bright plaza with market stalls.
 tags:
   - civic
@@ -19,6 +22,8 @@ tags:
     kind: "location",
     id: "market-square",
     title: "Market Square",
+    spaceKind: "hub",
+    invalidDirections: ["south"],
     description: "A bright plaza with market stalls.",
     tags: ["civic", "busy"],
   });
@@ -53,6 +58,7 @@ Deno.test("encodeWorldEngineDoc emits human-readable yaml", () => {
     kind: "location",
     id: "dockside",
     title: "Dockside",
+    spaceKind: "entrance",
     description: "Fog hangs over the piers.",
     tags: ["harbor"],
   });
@@ -60,4 +66,5 @@ Deno.test("encodeWorldEngineDoc emits human-readable yaml", () => {
   assertMatch(yaml, /kind: location/);
   assertMatch(yaml, /id: dockside/);
   assertMatch(yaml, /title: Dockside/);
+  assertMatch(yaml, /spaceKind: entrance/);
 });

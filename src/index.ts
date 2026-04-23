@@ -6,7 +6,7 @@ import WorldEnginePanel, {
 } from "./components/runtime/WorldEnginePanel.tsx";
 import WorldEngineSettingsPanel from "./components/settings/WorldEngineSettingsPanel.tsx";
 import WorldEngineEditorPopup from "./components/authoring/WorldEngineEditorPopup.tsx";
-import type { WorldEngineLocationDoc, WorldGraphDoc } from "./interfaces/WorldEngine.ts";
+import type { WorldEngineLocationDoc, WorldGraphDoc, WorldGraphNode } from "./interfaces/WorldEngine.ts";
 import {
   getWorldEngineSettings,
   initializeWorldEngineSettings,
@@ -29,6 +29,7 @@ import {
 import { resolveActiveLocationId } from "./lib/worldengine/locationHistory.ts";
 import { isValidWorldEngineDatasourceName } from "./lib/worldengine/datasource.ts";
 import { canMove, getNeighbor, move } from "./lib/worldengine/navigation.ts";
+import { generateLocationProposal } from "./lib/worldengine/generationService.ts";
 import type { Direction, WorldState } from "./interfaces/WorldEngine.ts";
 
 const MENU_ENTRY_ID = "option_worldengine_viewer";
@@ -46,12 +47,19 @@ let panelSettingsUnsubscribe: (() => void) | null = null;
 let chatEventBindingsInitialized = false;
 let activeLoadToken = 0;
 let currentWorldState: WorldState | null = null;
+let isGenerationInFlight = false;
 let panelViewModel: WorldEnginePanelProps = {
   enabled: true,
   runtimeStatus: "no-datasource",
 };
 
 const ALL_DIRECTIONS: Direction[] = ["north", "east", "south", "west"];
+const OPPOSITE_DIRECTION: Record<Direction, Direction> = {
+  north: "south",
+  east: "west",
+  south: "north",
+  west: "east",
+};
 
 function getAvailableDirections(state: WorldState | null): Direction[] {
   if (!state) {
@@ -78,13 +86,162 @@ function getNeighborNames(state: WorldState | null): Partial<Record<Direction, s
   return result;
 }
 
-function handleMoveDirection(direction: Direction): void {
+function canGenerateDirection(state: WorldState | null, direction: Direction): boolean {
+  if (!state?.currentLocationId) {
+    return false;
+  }
+
+  if (canMove(state, direction)) {
+    return false;
+  }
+
+  const currentLocation = state.locationsById[state.currentLocationId];
+  return !currentLocation?.invalidDirections?.includes(direction);
+}
+
+function getGeneratableDirections(state: WorldState | null): Direction[] {
+  if (!state) {
+    return [];
+  }
+
+  return ALL_DIRECTIONS.filter((direction) => canGenerateDirection(state, direction));
+}
+
+function buildGeneratedGraph(
+  state: WorldState,
+  location: WorldEngineLocationDoc,
+  requestedDirection: Direction,
+  moveToGeneratedLocation: boolean,
+): WorldGraphDoc | null {
+  if (!state.graph || !state.currentLocationId) {
+    return null;
+  }
+
+  const currentLocationId = state.currentLocationId;
+  const currentNode = state.graph.nodes[currentLocationId];
+  if (!currentNode || currentNode.connections[requestedDirection]) {
+    return null;
+  }
+
+  const reverseDirection = OPPOSITE_DIRECTION[requestedDirection];
+  const generatedNode: WorldGraphNode = {
+    id: location.id,
+    kind: "location",
+    generated: true,
+    connections: {
+      [reverseDirection]: currentLocationId,
+    },
+  };
+
+  return {
+    ...state.graph,
+    currentLocationId: moveToGeneratedLocation ? location.id : state.graph.currentLocationId,
+    nodes: {
+      ...state.graph.nodes,
+      [currentLocationId]: {
+        ...currentNode,
+        connections: {
+          ...currentNode.connections,
+          [requestedDirection]: location.id,
+        },
+      },
+      [location.id]: generatedNode,
+    },
+  };
+}
+
+async function persistGeneratedLocation(
+  state: WorldState,
+  requestedDirection: Direction,
+  location: WorldEngineLocationDoc,
+  moveToGeneratedLocation: boolean,
+): Promise<{ ok: boolean; error?: string }> {
+  const bookName = getSelectedWorldEngineBookName();
+  if (!bookName) {
+    return { ok: false, error: "No WorldEngine datasource is selected for this chat." };
+  }
+
+  const nextGraph = buildGeneratedGraph(state, location, requestedDirection, moveToGeneratedLocation);
+  if (!nextGraph) {
+    return { ok: false, error: "Could not build graph changes for the generated location." };
+  }
+
+  const savedLocation = await saveWorldEngineLocation(bookName, location);
+  if (!savedLocation) {
+    return { ok: false, error: `Failed to save generated location '${location.title}'.` };
+  }
+
+  const savedGraph = await saveWorldEngineGraph(bookName, nextGraph);
+  if (!savedGraph) {
+    return { ok: false, error: "Failed to save graph changes for the generated location." };
+  }
+
+  if (moveToGeneratedLocation && state.currentLocationId) {
+    setCurrentWorldEngineLocationId(location.id, state.currentLocationId);
+  }
+
+  await reloadWorldEngineData();
+  return { ok: true };
+}
+
+async function handleMoveDirection(direction: Direction): Promise<void> {
   if (!currentWorldState) {
     return;
   }
 
   if (!canMove(currentWorldState, direction)) {
-    return;
+    const settings = getWorldEngineSettings();
+    if (!settings.enableAutogeneration || !canGenerateDirection(currentWorldState, direction)) {
+      return;
+    }
+
+    if (isGenerationInFlight) {
+      toastr.info("A generation request is already in progress.");
+      return;
+    }
+
+    const chatState = getWorldEngineChatState();
+    const snapshot = currentWorldState;
+
+    isGenerationInFlight = true;
+    try {
+      toastr.info(`Generating '${direction}'...`);
+      const result = await generateLocationProposal({
+        worldState: snapshot,
+        requestedDirection: direction,
+        previousLocationId: chatState.previousLocationId,
+      });
+
+      if (!result.ok) {
+        toastr.warning(result.error ?? "Generation did not return a usable result.");
+        showGenerationPreview(result, direction, snapshot);
+        return;
+      }
+
+      if (result.value?.decision !== "create" || !result.value.location) {
+        toastr.info(`Generation returned 'none' for ${direction}.`);
+        showGenerationPreview(result, direction, snapshot);
+        return;
+      }
+
+      const persistResult = await persistGeneratedLocation(
+        snapshot,
+        direction,
+        result.value.location,
+        true,
+      );
+
+      if (!persistResult.ok) {
+        toastr.warning(persistResult.error ?? "Failed to save generated location.");
+        showGenerationPreview(result, direction, snapshot);
+        return;
+      }
+
+      toastr.success(`Generated and saved '${result.value.location.title}' (${direction}).`);
+      return;
+    } finally {
+      isGenerationInFlight = false;
+    }
   }
 
   const previousLocationId = currentWorldState.currentLocationId;
@@ -291,6 +448,178 @@ function updatePanelViewModel(nextViewModel: Partial<WorldEnginePanelProps>): vo
   };
 }
 
+function showGenerationPreview(
+  result: Awaited<ReturnType<typeof generateLocationProposal>>,
+  requestedDirection: Direction,
+  stateAtGeneration: WorldState,
+): void {
+  const context = getContext();
+
+  const container = document.createElement("div");
+  container.className = "worldengine-datasource-selector";
+
+  const headline = document.createElement("p");
+  headline.className = "worldengine-settings__helper";
+  headline.textContent = `Manual generation preview for '${requestedDirection}'. This does not save any changes yet.`;
+
+  const summary = document.createElement("p");
+  summary.className = "worldengine-preview__summary";
+  if (!result.ok) {
+    summary.textContent = `Generation failed: ${result.error ?? "Unknown generation error."}`;
+    summary.style.color = "var(--warning, #ff8f8f)";
+  } else if (result.value?.decision === "none") {
+    summary.textContent = `Decision: none — ${result.value.briefReason}`;
+  } else {
+    summary.textContent = `Decision: create — ${result.value?.briefReason ?? "No reason provided."}`;
+  }
+
+  const payload = document.createElement("textarea");
+  payload.className = "worldengine-settings__textarea";
+  payload.readOnly = true;
+  payload.value = JSON.stringify(
+    {
+      ok: result.ok,
+      requestedDirection,
+      result: result.value ?? null,
+      error: result.error,
+      rawResponse: result.rawResponse,
+    },
+    null,
+    2,
+  );
+
+  const details = document.createElement("div");
+  details.className = "worldengine-preview";
+
+  if (result.ok && result.value?.decision === "create" && result.value.location) {
+    const detailTitle = document.createElement("p");
+    detailTitle.className = "worldengine-preview__line";
+    detailTitle.innerHTML = `<strong>Title:</strong> ${result.value.location.title}`;
+
+    const detailDescription = document.createElement("p");
+    detailDescription.className = "worldengine-preview__description";
+    detailDescription.innerHTML = `<strong>Description:</strong> ${result.value.location.description}`;
+
+    details.append(detailTitle, detailDescription);
+  }
+
+  const rawLabel = document.createElement("p");
+  rawLabel.className = "worldengine-preview__raw-label";
+  rawLabel.textContent = "Raw Output";
+
+  const status = document.createElement("p");
+  status.className = "worldengine-settings__helper";
+  status.style.minHeight = "1.5rem";
+
+  const canSaveProposal = Boolean(result.ok && result.value?.decision === "create" && result.value.location);
+  if (canSaveProposal) {
+    const actionRow = document.createElement("div");
+    actionRow.className = "worldengine-preview__actions";
+
+    const saveButton = document.createElement("button");
+    saveButton.type = "button";
+    saveButton.className = "worldengine-button worldengine-preview__save-button";
+    saveButton.textContent = "Save Generated Location";
+    saveButton.addEventListener("click", async () => {
+      if (!result.value?.location) {
+        return;
+      }
+
+      saveButton.disabled = true;
+      status.textContent = "Saving generated location...";
+
+      const persistResult = await persistGeneratedLocation(
+        stateAtGeneration,
+        requestedDirection,
+        result.value.location,
+        false,
+      );
+
+      if (persistResult.ok) {
+        status.textContent = `Saved '${result.value.location.title}'.`;
+      } else {
+        status.textContent = persistResult.error ?? "Failed to save generated location.";
+        saveButton.disabled = false;
+      }
+    });
+    actionRow.append(saveButton, status);
+    container.append(headline, summary);
+    if (details.childElementCount > 0) {
+      container.append(details);
+    }
+    container.append(actionRow, rawLabel, payload);
+  } else {
+    container.append(headline, summary);
+    if (details.childElementCount > 0) {
+      container.append(details);
+    }
+    container.append(status, rawLabel, payload);
+  }
+
+  void context.callGenericPopup(
+    container,
+    context.POPUP_TYPE.DISPLAY,
+    "WorldEngine Generation Preview",
+    {
+      wider: true,
+      okButton: false,
+      cancelButton: false,
+    },
+  );
+}
+
+async function handleManualGenerate(): Promise<void> {
+  const settings = getWorldEngineSettings();
+  if (settings.enableAutogeneration) {
+    toastr.info("Autogeneration is enabled. Disable it in settings to use manual Generate testing.");
+    return;
+  }
+
+  if (isGenerationInFlight) {
+    toastr.info("A generation request is already in progress.");
+    return;
+  }
+
+  if (!currentWorldState || !currentWorldState.currentLocationId) {
+    toastr.warning("No current location is loaded for generation.");
+    return;
+  }
+
+  const unknownDirections = getGeneratableDirections(currentWorldState);
+  if (unknownDirections.length === 0) {
+    toastr.info("No generatable directions are available from the current location.");
+    return;
+  }
+
+  const requestedDirection = unknownDirections[0];
+  const chatState = getWorldEngineChatState();
+
+  const snapshot = currentWorldState;
+  isGenerationInFlight = true;
+  try {
+    toastr.info(`Testing generation for '${requestedDirection}'...`);
+    const result = await generateLocationProposal({
+      worldState: snapshot,
+      requestedDirection,
+      previousLocationId: chatState.previousLocationId,
+    });
+
+    if (result.ok) {
+      toastr.success(
+        result.value?.decision === "create"
+          ? `Generation proposed '${result.value.location?.title ?? "a new location"}' (${requestedDirection}).`
+          : `Generation returned 'none' for ${requestedDirection}.`,
+      );
+    } else {
+      toastr.warning(result.error ?? "Generation did not return a usable result.");
+    }
+
+    showGenerationPreview(result, requestedDirection, snapshot);
+  } finally {
+    isGenerationInFlight = false;
+  }
+}
+
 function renderPanel(): void {
   const settings = getWorldEngineSettings();
   if (!panelRoot) {
@@ -303,6 +632,11 @@ function renderPanel(): void {
       enabled: settings.enabled,
       onMove: handleMoveDirection,
       onEditWorld: openWorldEngineEditor,
+      showGenerateButton: !settings.enableAutogeneration,
+      generatableDirections: settings.enableAutogeneration ? getGeneratableDirections(currentWorldState) : [],
+      onGenerate: () => {
+        void handleManualGenerate();
+      },
     }),
   );
 }

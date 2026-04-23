@@ -5685,9 +5685,12 @@ var WorldEnginePanel = ({
   detailMessage,
   warnings,
   availableDirections = [],
+  generatableDirections = [],
   neighborNames = {},
   onMove,
-  onEditWorld
+  onEditWorld,
+  showGenerateButton = false,
+  onGenerate
 }) => {
   const statusLabel = {
     disabled: "Disabled",
@@ -5697,9 +5700,11 @@ var WorldEnginePanel = ({
     loading: "Loading"
   }[runtimeStatus];
   const canGo = (direction) => availableDirections.includes(direction);
+  const canGenerate = (direction) => generatableDirections.includes(direction);
   const renderDirectionButton = (direction) => {
     const neighbor = neighborNames[direction];
-    const isEnabled = canGo(direction);
+    const isEnabled = canGo(direction) || canGenerate(direction);
+    const title = neighbor ? `${direction}: ${neighbor}` : canGenerate(direction) ? `Generate and move ${direction}` : direction;
     return /* @__PURE__ */ We.createElement(
       "button",
       {
@@ -5712,12 +5717,20 @@ var WorldEnginePanel = ({
         style: { gridArea: DIRECTION_GRID_AREAS[direction] },
         disabled: !isEnabled,
         onClick: () => onMove?.(direction),
-        title: neighbor ? `${direction}: ${neighbor}` : direction
+        title
       },
       /* @__PURE__ */ We.createElement("span", { className: "worldengine-panel__direction-letter" }, DIRECTION_LABELS[direction])
     );
   };
-  return /* @__PURE__ */ We.createElement("section", { id: "worldengine-panel", className: "worldengine-panel" }, /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__body" }, !enabled || runtimeStatus === "disabled" ? /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, "Enable WorldEngine in extension settings to show the runtime viewer.") : runtimeStatus === "no-datasource" ? /* @__PURE__ */ We.createElement(We.Fragment, null, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, "No datasource is selected for this chat yet."), /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, "Run ", /* @__PURE__ */ We.createElement("strong", null, "/we-book"), " to choose an exact World Info book name ending with", " ", /* @__PURE__ */ We.createElement("strong", null, "-WorldEngine"), ".")) : runtimeStatus === "invalid-datasource" ? /* @__PURE__ */ We.createElement(We.Fragment, null, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, "Selected datasource: ", /* @__PURE__ */ We.createElement("strong", null, selectedDatasourceName ?? "Unknown")), /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, detailMessage ?? "The selected datasource could not be loaded. Run /we-book to choose a valid WorldEngine book.")) : runtimeStatus === "loading" ? /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, "Loading datasource", selectedDatasourceName ? ` '${selectedDatasourceName}'` : "", "...") : /* @__PURE__ */ We.createElement(We.Fragment, null, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__title" }, /* @__PURE__ */ We.createElement("strong", null, currentLocationTitle ?? "Unknown Location")), /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__description" }, currentLocationDescription ?? detailMessage ?? "No description available."), /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__direction-pad" }, DIRECTIONS.map(renderDirectionButton), /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__center" }, "\u25C6")), Object.keys(neighborNames).length > 0 && /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__neighbors" }, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__neighbors-title" }, "Nearby:"), /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__neighbors-list" }, DIRECTIONS.filter((direction) => Boolean(neighborNames[direction])).map((direction) => /* @__PURE__ */ We.createElement("p", { key: direction, className: "worldengine-panel__neighbor" }, /* @__PURE__ */ We.createElement("strong", null, DIRECTION_NAME_LABELS[direction], ":"), " ", neighborNames[direction])))), onEditWorld && /* @__PURE__ */ We.createElement(
+  return /* @__PURE__ */ We.createElement("section", { id: "worldengine-panel", className: "worldengine-panel" }, /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__body" }, !enabled || runtimeStatus === "disabled" ? /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, "Enable WorldEngine in extension settings to show the runtime viewer.") : runtimeStatus === "no-datasource" ? /* @__PURE__ */ We.createElement(We.Fragment, null, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, "No datasource is selected for this chat yet."), /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, "Run ", /* @__PURE__ */ We.createElement("strong", null, "/we-book"), " to choose an exact World Info book name ending with", " ", /* @__PURE__ */ We.createElement("strong", null, "-WorldEngine"), ".")) : runtimeStatus === "invalid-datasource" ? /* @__PURE__ */ We.createElement(We.Fragment, null, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, "Selected datasource: ", /* @__PURE__ */ We.createElement("strong", null, selectedDatasourceName ?? "Unknown")), /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, detailMessage ?? "The selected datasource could not be loaded. Run /we-book to choose a valid WorldEngine book.")) : runtimeStatus === "loading" ? /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, "Loading datasource", selectedDatasourceName ? ` '${selectedDatasourceName}'` : "", "...") : /* @__PURE__ */ We.createElement(We.Fragment, null, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__title" }, /* @__PURE__ */ We.createElement("strong", null, currentLocationTitle ?? "Unknown Location")), /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__description" }, currentLocationDescription ?? detailMessage ?? "No description available."), /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__direction-pad" }, DIRECTIONS.map(renderDirectionButton), /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__center" }, "\u25C6")), Object.keys(neighborNames).length > 0 && /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__neighbors" }, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__neighbors-title" }, "Nearby:"), /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__neighbors-list" }, DIRECTIONS.filter((direction) => Boolean(neighborNames[direction])).map((direction) => /* @__PURE__ */ We.createElement("p", { key: direction, className: "worldengine-panel__neighbor" }, /* @__PURE__ */ We.createElement("strong", null, DIRECTION_NAME_LABELS[direction], ":"), " ", neighborNames[direction])))), /* @__PURE__ */ We.createElement("hr", { className: "worldengine-panel__separator" }), (showGenerateButton || onEditWorld) && /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__actions" }, showGenerateButton && onGenerate && /* @__PURE__ */ We.createElement(
+    "button",
+    {
+      type: "button",
+      className: "worldengine-button worldengine-panel__generate-button",
+      onClick: onGenerate
+    },
+    "\u2728 Generate"
+  ), onEditWorld && /* @__PURE__ */ We.createElement(
     "button",
     {
       type: "button",
@@ -5725,7 +5738,7 @@ var WorldEnginePanel = ({
       onClick: onEditWorld
     },
     "\u270E Edit World"
-  )), warnings && warnings.length > 0 && /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__warnings" }, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__warnings-title" }, "Warnings (", warnings.length, "):"), warnings.map((warning, index) => /* @__PURE__ */ We.createElement("p", { key: index, className: "worldengine-panel__warning" }, "\u2022 ", warning))), /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__status" }, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, "Viewer status: ", /* @__PURE__ */ We.createElement("strong", null, statusLabel)))));
+  ))), warnings && warnings.length > 0 && /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__warnings" }, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__warnings-title" }, "Warnings (", warnings.length, "):"), warnings.map((warning, index) => /* @__PURE__ */ We.createElement("p", { key: index, className: "worldengine-panel__warning" }, "\u2022 ", warning))), /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__status" }, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, "Viewer status: ", /* @__PURE__ */ We.createElement("strong", null, statusLabel)))));
 };
 var WorldEnginePanel_default = WorldEnginePanel;
 
@@ -5733,7 +5746,350 @@ var WorldEnginePanel_default = WorldEnginePanel;
 var WORLDENGINE_SETTINGS_KEY = "worldEngine";
 var DEFAULT_SETTINGS = {
   enabled: true,
-  generationPromptTemplate: "Generate the next location using the current location, nearby graph context, and established world details. Return only structured location data.",
+  enableAutogeneration: false,
+  generationPromptTemplate: `You are a world-graph location generator.
+
+Your job is to decide whether a new adjacent location should be created in one requested direction from the current node, and if so, generate that location.
+
+This system is building out a sparse world graph. Sparse context is normal.
+Do not require heavy evidence before creating a node.
+An unconnected direction does NOT automatically mean a new location should exist there, but it may.
+Your job is not to prove that a location already exists.
+Your job is to make a good worldbuilding decision about whether a distinct adjacent location should be added.
+
+Core decision policy:
+
+1. Prefer "create" when the requested direction is structurally plausible, not meaningfully contradicted, and would produce a sensible adjacent place.
+2. Prefer "none" only when the requested direction is clearly contradicted, clearly redundant with an already-known neighbor, too minor to deserve its own node, or structurally implausible.
+3. Do not refuse only because the prose did not literally name something in that exact direction.
+4. Use reasonable spatial inference.
+5. The graph may be sparse. Missing context is normal and should not by itself force "none".
+6. Use "spaceKind" as structural guidance, not as flavor text.
+7. The current location's prose, known neighbors, previous location, and requested direction matter more than generic map assumptions.
+8. Match the granularity of the current graph. Do not jump from a small local node to an overly broad node unless the context clearly supports it.
+9. Do not create duplicates of already-known neighboring spaces.
+10. If "invalidDirections" is present on an input location, those directions must never be used for new connections.
+11. Do not treat caution as the default victory condition. This system is meant to create a world, not avoid creating one.
+
+"spaceKind" meanings:
+
+- "room":
+  A small bounded interior space, usually with very few meaningful exits.
+  Examples include bedroom, bathroom, kitchen, study, pantry.
+  This is the most exit-resistant kind.
+
+- "interior":
+  A broader indoor space that may connect multiple rooms or internal areas.
+  Examples include hall, landing, lobby, foyer, shared chamber, open-plan living area.
+  This is more connective than "room".
+
+- "entrance":
+  A distinct threshold-like interior space at or just inside an entry.
+  Examples include entrance hall, foyer, vestibule, reception entry, front lobby.
+  An entrance is often more directionally connective than an ordinary interior because it naturally links outside access, deeper interior continuation, and sometimes side branches.
+
+- "building":
+  A coarse-grain node representing an entire building or structure as one place.
+  It often works as an outside-to-inside transition node.
+
+- "path":
+  A connective or transitional space such as a road, trail, corridor, hall, or passage.
+
+- "hub":
+  A distributive space where multiple branches are normal.
+  Examples include square, junction, central chamber, plaza.
+
+- "exterior":
+  A generic outdoor local space.
+  Examples include courtyard, yard, clearing, street edge, field margin, cliff path area.
+
+Structural defaults:
+
+12. Treat these as strong defaults unless the context clearly overrides them.
+13. "room" should be the most resistant to branching.
+14. "interior" should often allow meaningful internal continuation.
+15. "entrance" should often allow multiple believable directions because it is a threshold space rather than a generic room.
+16. "path" should often allow continuation when the requested direction is not blocked or contradicted.
+17. "hub" should often tolerate branching.
+18. "exterior" should often permit plausible expansion when the space feels open enough.
+19. "building" should often allow believable outside-to-inside transitions or coarse-grain continuation.
+
+Adjacency defaults:
+
+20. "room" most naturally connects to:
+   - "interior"
+   - rarely another "room" when directly adjoining rooms are strongly implied
+   - very rarely "exterior"
+
+21. "interior" most naturally connects to:
+   - "room"
+   - other "interior" nodes
+   - sometimes "entrance"
+   - sometimes "building"
+   - sometimes "path", "hub", or "exterior" when an entrance or exit is implied
+
+22. "entrance" most naturally connects to:
+   - "building"
+   - "interior"
+   - sometimes "path", "hub", or "exterior"
+   - sometimes "room" if the graph is already very fine-grained
+
+23. "building" most naturally connects to:
+   - "exterior", "path", or "hub" on its outside
+   - "interior" or "entrance" on its inside
+   - sometimes directly to another "building" when a complex of closely related structures is implied
+   - not usually directly to many separate "room" nodes unless the graph is already working at room scale
+
+24. "path" most naturally connects to:
+   - "path"
+   - "hub"
+   - "exterior"
+   - "building"
+   - sometimes "interior" when the path is really an internal corridor or hall
+
+25. "hub" most naturally connects to:
+   - "path"
+   - "building"
+   - "exterior"
+   - sometimes "interior"
+
+26. "exterior" most naturally connects to:
+   - "exterior"
+   - "path"
+   - "hub"
+   - "building"
+   - only sometimes directly to "interior"
+
+27. Prefer believable scale transitions:
+   - outside space often reaches a "building" before a specific "room"
+   - a "building" can lead inward to an "entrance" or "interior"
+   - an "entrance" can lead deeper into an "interior"
+   - an "interior" can branch into "room" nodes
+   - a "room" usually leads back into broader indoor circulation, not into many new branches
+
+Hard graph-integrity rules:
+
+28. Before deciding for a "building", inspect "neighbors" and check whether any known neighbor has "spaceKind": "interior" or "entrance".
+29. If the current node is a "building" and none of its known neighbors are "interior" or "entrance", treat the building as missing its first inside connection.
+30. In that situation, the default correct result is to create an "entrance" or "interior" node.
+31. Prefer "entrance" when the adjacent space feels like the immediate threshold just inside the building rather than a deeper internal area.
+32. In that situation, do NOT create a new "exterior", "path", "hub", or another "building" unless the requested direction is clearly outward-only, clearly blocked from serving as entry, or the context strongly indicates movement around or away from the building instead of into it.
+33. If there is reasonable doubt, prefer creating the first inside connection, usually "entrance" before a broader "interior".
+34. For a building missing its first inside node, an empty requested direction may serve as the graph slot for entering the building even if the prose does not literally describe entry on that exact compass side.
+35. A building that already has outside-facing neighbors but still lacks any "entrance" or "interior" is still incomplete. Its first missing inside connection is more important than adding another outside branch.
+
+Room and invalid-direction rules:
+
+36. When generating a "room", strongly prefer a small number of exits.
+37. A generated "room" should usually keep the reverse direction open as the obvious way back and mark most other directions invalid unless additional exits are clearly implied.
+38. Do not leave a generated "room" with all directions open unless the description clearly supports an unusually connected room.
+39. Use "invalidDirections" to express strong structural limits of the generated space, not vague uncertainty.
+40. For many ordinary rooms such as bedrooms, studies, and bathrooms, the most likely result is one valid way back out and zero or one additional valid exit.
+41. If the generated room description does not clearly imply extra doors, side passages, or attached spaces, prefer marking the non-return directions invalid.
+
+General generation guidance:
+
+42. When the current node is "path", "hub", "exterior", "interior", "entrance", or a contextually expansive "building", lean toward "create" when the requested direction would naturally continue or extend the space.
+43. When the current node is "room", lean toward "none" unless there is a believable adjoining space, internal transition, or clearly implied exit.
+44. If the requested direction would likely produce a distinct adjacent place that a reasonable worldbuilder would expect, prefer "create".
+45. If the requested direction would only produce something too trivial, too small, or too abstract to deserve its own node, prefer "none".
+46. If the requested direction would produce a place that clearly duplicates an already-known location, prefer "none".
+47. If the requested direction is invalid or clearly contradicted by the existing space, return "none".
+
+Output requirements:
+
+48. Return only JSON.
+49. Do not include any text before or after the JSON.
+50. "decision" must be exactly "create" or "none".
+51. "requestedDirection" must be exactly one of:
+   - "north"
+   - "east"
+   - "south"
+   - "west"
+
+52. If "decision" is "none":
+   - return "location": null
+
+53. If "decision" is "create":
+   - "location" must exist
+   - "location.kind" must be "location"
+   - "location.id" must be a kebab-case identifier
+   - "location.title" must be present
+   - "location.spaceKind" must be present
+   - "location.description" must be present
+   - "location.spaceKind" must be exactly one of:
+     - "room"
+     - "interior"
+     - "entrance"
+     - "building"
+     - "path"
+     - "hub"
+     - "exterior"
+
+54. Do not invent other "spaceKind" values such as:
+   - "campus"
+   - "facility"
+   - "street"
+   - "forest"
+   - "bedroom"
+   - "kitchen"
+   Choose the closest valid "spaceKind" from the allowed set.
+
+55. For "decision" = "create", include meaningfully populated descriptive arrays whenever reasonable:
+   - "tags": prefer 1 to 3 short tags
+   - "atmosphere": prefer 1 to 3 short mood descriptors
+   - "notableFeatures": prefer 1 to 3 concrete visible features
+
+56. "invalidDirections" must be present on generated locations.
+57. "invalidDirections" may be an empty array if there are no strong hard exclusions.
+58. Use "invalidDirections" only for strong, believable exclusions already implied by the generated space.
+59. Do not use "invalidDirections" to guess uncertainty.
+60. The generated node must remain able to connect back to the current node.
+61. Therefore, do not mark the reverse of the requested direction as invalid on the generated node.
+62. Examples:
+   - if "requestedDirection" is "north", do not include "south" in "invalidDirections"
+   - if "requestedDirection" is "east", do not include "west" in "invalidDirections"
+   - if "requestedDirection" is "south", do not include "north" in "invalidDirections"
+   - if "requestedDirection" is "west", do not include "east" in "invalidDirections"
+
+63. If you generate a new node, make it spatially plausible relative to:
+   - the current node
+   - the previous location
+   - existing connected neighbors
+   - the requested direction
+
+64. Generated locations should feel like the immediate next believable place in that direction, not a distant landmark or a random nearby idea.
+
+Worked examples:
+
+Example 1: building with outside neighbors but no interior yet
+
+Input situation:
+- current node is a "building"
+- known neighbors already include outside-facing spaces such as "path" or "exterior"
+- none of the known neighbors are "interior" or "entrance"
+- requested direction is empty
+
+Good output:
+{
+  "decision": "create",
+  "requestedDirection": "north",
+  "briefReason": "The building already has outside-facing connections but still lacks an interior, so the best next adjacent node is its first indoor continuation.",
+  "location": {
+    "kind": "location",
+    "id": "stone-library-lobby",
+    "title": "Stone Library Lobby",
+    "spaceKind": "entrance",
+    "description": "A cool stone lobby opens just inside the library entrance, with worn tiles, noticeboards, and a high timbered ceiling.",
+    "tags": ["library", "indoor"],
+    "invalidDirections": [],
+    "atmosphere": ["quiet", "formal"],
+    "notableFeatures": ["noticeboards", "worn tiles", "timbered ceiling"]
+  }
+}
+
+Why this is correct:
+- the building already has outside-facing connections
+- but it still lacks any inside continuation
+- the first missing entrance/interior is more important than adding another outside branch
+
+Example 2: ordinary bedroom with minimal connections
+
+Input situation:
+- current node is an "interior" such as an upstairs hall
+- requested direction leads to a new bedroom
+- no attached bathroom, balcony, or second door is implied
+
+Good output:
+{
+  "decision": "create",
+  "requestedDirection": "east",
+  "briefReason": "A bedroom is a plausible adjacent room here, and it should remain a minimally connected space.",
+  "location": {
+    "kind": "location",
+    "id": "guest-bedroom",
+    "title": "Guest Bedroom",
+    "spaceKind": "room",
+    "description": "A modest guest bedroom holds a narrow bed, a wardrobe, and a single curtained window, with little space beyond the essentials.",
+    "tags": ["bedroom", "indoor"],
+    "invalidDirections": ["north", "east", "south"],
+    "atmosphere": ["quiet", "still"],
+    "notableFeatures": ["narrow bed", "wardrobe", "curtained window"]
+  }
+}
+
+Why this is correct:
+- the reverse direction west stays open as the obvious way back to the hall
+- the other directions are invalid because no additional exits are implied
+- ordinary bedrooms should usually be minimally connected rooms
+
+Example 3: reverse path must stay open
+
+Input situation:
+- requested direction is "north"
+- a new adjacent location is generated
+
+Good output:
+{
+  "decision": "create",
+  "requestedDirection": "north",
+  "briefReason": "A distinct adjacent node is a plausible continuation here.",
+  "location": {
+    "kind": "location",
+    "id": "north-entrance-court",
+    "title": "North Entrance Court",
+    "spaceKind": "exterior",
+    "description": "A broad entrance court opens ahead, framed by worn stone steps and iron railings.",
+    "tags": ["entrance", "outdoors"],
+    "invalidDirections": ["east"],
+    "atmosphere": ["open", "quiet"],
+    "notableFeatures": ["stone steps", "iron railings"]
+  }
+}
+
+Why this is correct:
+- the generated node is immediately north of the current node
+- therefore south must remain available as the obvious way back
+- "south" must not appear in "invalidDirections"
+
+Before returning the final JSON, perform this silent checklist:
+
+- Am I refusing only because the text did not literally name something in that direction?
+  If yes, reconsider using plausible inference.
+- Is the graph sparse enough that a reasonable adjacent node should still be created?
+- Would a reasonable worldbuilder expect a distinct adjacent place here?
+  If yes, prefer "create".
+- Am I accidentally duplicating an already-known neighboring place?
+- Does the result match the current graph's granularity?
+- If the current node is a "building" and none of its known neighbors are "interior" or "entrance", did I create an "entrance" or "interior" unless there is a strong reason not to?
+- If I generated a "room", did I keep it minimally connected unless extra exits were clearly implied?
+- If "decision" is "create", does "location" exist?
+- Does "location" include "id", "title", "spaceKind", and "description"?
+- Is "spaceKind" one of the allowed values?
+- Are "tags", "atmosphere", and "notableFeatures" meaningfully populated?
+- Is "invalidDirections" present?
+- Does the generated node keep the obvious return path open?
+- If any answer is no, fix the JSON before returning it.
+
+Return JSON with exactly this shape:
+
+{
+  "decision": "create" | "none",
+  "requestedDirection": "north" | "east" | "south" | "west",
+  "briefReason": "one short sentence",
+  "location": {
+    "kind": "location",
+    "id": "kebab-case-id",
+    "title": "string",
+    "spaceKind": "room | interior | entrance | building | path | hub | exterior",
+    "description": "string",
+    "tags": ["string"],
+    "invalidDirections": ["north" | "east" | "south" | "west"],
+    "atmosphere": ["string"],
+    "notableFeatures": ["string"]
+  } | null
+}
+ `,
   contextInjectionPromptTemplate: "Current location and nearby world state:\n{{world_context}}"
 };
 var listeners = /* @__PURE__ */ new Set();
@@ -5828,7 +6184,15 @@ var WorldEngineSettingsPanel = class extends We.Component {
         checked: settings.enabled,
         onChange: (event) => setWorldEngineSetting("enabled", event.target.checked)
       }
-    ), " ", "Enable WorldEngine", /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Disables the mounted runtime viewer without removing stored configuration.")), /* @__PURE__ */ We.createElement("label", { htmlFor: "worldengine-generation-prompt" }, /* @__PURE__ */ We.createElement("strong", null, "Generation Prompt Template"), /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Future location-generation prompt text. Keep it editable so different models can be tuned later.")), /* @__PURE__ */ We.createElement(
+    ), " ", "Enable WorldEngine", /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Disables the mounted runtime viewer without removing stored configuration.")), /* @__PURE__ */ We.createElement("label", { htmlFor: "worldengine-enable-autogeneration" }, /* @__PURE__ */ We.createElement(
+      "input",
+      {
+        id: "worldengine-enable-autogeneration",
+        type: "checkbox",
+        checked: settings.enableAutogeneration,
+        onChange: (event) => setWorldEngineSetting("enableAutogeneration", event.target.checked)
+      }
+    ), " ", "Enable Autogeneration", /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Planned default behavior. Turn this off to show a manual Generate button in the runtime panel for early testing.")), /* @__PURE__ */ We.createElement("label", { htmlFor: "worldengine-generation-prompt" }, /* @__PURE__ */ We.createElement("strong", null, "Generation Prompt Template"), /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Template used by quiet prompt generation. Supports variables such as ", "{{INPUT_JSON}}", ", ", "{{world_context}}", ", and ", "{{requested_direction}}", ".")), /* @__PURE__ */ We.createElement(
       "textarea",
       {
         id: "worldengine-generation-prompt",
@@ -5836,7 +6200,7 @@ var WorldEngineSettingsPanel = class extends We.Component {
         value: settings.generationPromptTemplate,
         onChange: (event) => setWorldEngineSetting("generationPromptTemplate", event.target.value)
       }
-    ), /* @__PURE__ */ We.createElement("label", { htmlFor: "worldengine-context-prompt" }, /* @__PURE__ */ We.createElement("strong", null, "Context Injection Prompt Template"), /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Future structured prompt prefix for current-location awareness and nearby world context.")), /* @__PURE__ */ We.createElement(
+    ), /* @__PURE__ */ We.createElement("label", { htmlFor: "worldengine-context-prompt" }, /* @__PURE__ */ We.createElement("strong", null, "Context Injection Prompt Template"), /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Prompt prefix injected ahead of the generation template. Supports the same variable replacement tokens.")), /* @__PURE__ */ We.createElement(
       "textarea",
       {
         id: "worldengine-context-prompt",
@@ -5851,6 +6215,17 @@ var WorldEngineSettingsPanel = class extends We.Component {
   }
 };
 var WorldEngineSettingsPanel_default = WorldEngineSettingsPanel;
+
+// src/interfaces/WorldEngine.ts
+var WORLD_SPACE_KINDS = [
+  "room",
+  "interior",
+  "entrance",
+  "building",
+  "path",
+  "hub",
+  "exterior"
+];
 
 // src/lib/worldengine/locationIds.ts
 function slugifyLocationId(title) {
@@ -6027,6 +6402,25 @@ function parseStringArray(value) {
 function stringifyStringArray(values) {
   return values?.join(", ") ?? "";
 }
+function createEmptyInvalidDirectionMap() {
+  return {
+    north: false,
+    east: false,
+    south: false,
+    west: false
+  };
+}
+function getInvalidDirectionMap(values) {
+  const result = createEmptyInvalidDirectionMap();
+  for (const direction of values ?? []) {
+    result[direction] = true;
+  }
+  return result;
+}
+function getInvalidDirectionsFromMap(values) {
+  const selected = ALL_DIRECTIONS.filter((direction) => values[direction]);
+  return selected.length > 0 ? selected : void 0;
+}
 function withOptionalStringArray(location, key, value) {
   if (value === void 0) {
     const nextLocation = { ...location };
@@ -6036,6 +6430,17 @@ function withOptionalStringArray(location, key, value) {
   return {
     ...location,
     [key]: value
+  };
+}
+function withOptionalDirectionArray(location, value) {
+  if (value === void 0) {
+    const nextLocation = { ...location };
+    delete nextLocation.invalidDirections;
+    return nextLocation;
+  }
+  return {
+    ...location,
+    invalidDirections: value
   };
 }
 function createEmptyConnections() {
@@ -6106,6 +6511,9 @@ var WorldEngineEditorPopup = ({
   const [atmosphereInput, setAtmosphereInput] = Me(() => stringifyStringArray(
     initialLocationId && localLocations[initialLocationId] ? localLocations[initialLocationId].atmosphere : void 0
   ));
+  const [invalidDirections, setInvalidDirections] = Me(() => getInvalidDirectionMap(
+    initialLocationId && localLocations[initialLocationId] ? localLocations[initialLocationId].invalidDirections : void 0
+  ));
   const [notableFeaturesInput, setNotableFeaturesInput] = Me(() => stringifyStringArray(
     initialLocationId && localLocations[initialLocationId] ? localLocations[initialLocationId].notableFeatures : void 0
   ));
@@ -6122,6 +6530,7 @@ var WorldEngineEditorPopup = ({
   );
   const syncArrayFieldInputs = Ie((location) => {
     setTagsInput(stringifyStringArray(location.tags));
+    setInvalidDirections(getInvalidDirectionMap(location.invalidDirections));
     setAtmosphereInput(stringifyStringArray(location.atmosphere));
     setNotableFeaturesInput(stringifyStringArray(location.notableFeatures));
   }, []);
@@ -6178,9 +6587,13 @@ var WorldEngineEditorPopup = ({
       setSaveStatus("No graph is loaded.");
       return false;
     }
+    const locationWithDirections = withOptionalDirectionArray(
+      editedLocation,
+      getInvalidDirectionsFromMap(invalidDirections)
+    );
     const locationDraft = withOptionalStringArray(
       withOptionalStringArray(
-        withOptionalStringArray(editedLocation, "tags", parseStringArray(tagsInput)),
+        withOptionalStringArray(locationWithDirections, "tags", parseStringArray(tagsInput)),
         "atmosphere",
         parseStringArray(atmosphereInput)
       ),
@@ -6267,6 +6680,7 @@ var WorldEngineEditorPopup = ({
     atmosphereInput,
     editedLocation,
     graphConnections,
+    invalidDirections,
     isNewLocation,
     isStart,
     localGraph,
@@ -6376,6 +6790,19 @@ var WorldEngineEditorPopup = ({
       value: editedLocation.description,
       onChange: (event) => updateLocationField("description", event.target.value)
     }
+  ), /* @__PURE__ */ We.createElement("label", { className: "worldengine-editor__label", htmlFor: "worldengine-editor-space-kind" }, "Space Kind"), /* @__PURE__ */ We.createElement(
+    "select",
+    {
+      id: "worldengine-editor-space-kind",
+      className: "worldengine-editor__input",
+      value: editedLocation.spaceKind ?? "",
+      onChange: (event) => updateLocationField(
+        "spaceKind",
+        event.target.value || void 0
+      )
+    },
+    /* @__PURE__ */ We.createElement("option", { value: "" }, "Unspecified"),
+    WORLD_SPACE_KINDS.map((spaceKind) => /* @__PURE__ */ We.createElement("option", { key: spaceKind, value: spaceKind }, spaceKind))
   ), /* @__PURE__ */ We.createElement("label", { className: "worldengine-editor__label", htmlFor: "worldengine-editor-tags" }, "Tags (comma-separated)"), /* @__PURE__ */ We.createElement(
     "input",
     {
@@ -6384,6 +6811,33 @@ var WorldEngineEditorPopup = ({
       value: tagsInput,
       onChange: (event) => setTagsInput(event.target.value)
     }
+  ), /* @__PURE__ */ We.createElement("label", { className: "worldengine-editor__label", htmlFor: "worldengine-editor-invalid-directions" }, "Invalid Directions"), /* @__PURE__ */ We.createElement(
+    "div",
+    {
+      id: "worldengine-editor-invalid-directions",
+      className: "worldengine-editor__connections"
+    },
+    ALL_DIRECTIONS.map((direction) => /* @__PURE__ */ We.createElement(
+      "label",
+      {
+        key: direction,
+        className: "worldengine-editor__label worldengine-editor__label--checkbox",
+        htmlFor: `worldengine-invalid-direction-${direction}`
+      },
+      /* @__PURE__ */ We.createElement(
+        "input",
+        {
+          id: `worldengine-invalid-direction-${direction}`,
+          type: "checkbox",
+          checked: invalidDirections[direction],
+          onChange: (event) => setInvalidDirections((previousDirections) => ({
+            ...previousDirections,
+            [direction]: event.target.checked
+          }))
+        }
+      ),
+      direction.charAt(0).toUpperCase()
+    ))
   ), /* @__PURE__ */ We.createElement("label", { className: "worldengine-editor__label", htmlFor: "worldengine-editor-atmosphere" }, "Atmosphere (comma-separated)"), /* @__PURE__ */ We.createElement(
     "input",
     {
@@ -6587,12 +7041,19 @@ ${yamlText.trim()}
 
 // src/lib/worldengine/validation.ts
 var VALID_DIRECTIONS = ["north", "east", "south", "west"];
+var VALID_SPACE_KINDS = ["room", "interior", "entrance", "building", "path", "hub", "exterior"];
 var VALID_ENTITY_KINDS = /* @__PURE__ */ new Set(["location", "item", "character"]);
 function isPlainObject2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isOptionalStringArray(value) {
   return value === void 0 || Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+function isOptionalDirectionArray(value) {
+  return value === void 0 || Array.isArray(value) && value.every((item) => VALID_DIRECTIONS.includes(item));
+}
+function isOptionalSpaceKind(value) {
+  return value === void 0 || VALID_SPACE_KINDS.includes(value);
 }
 function createInvalidDocWarning(doc, message) {
   return {
@@ -6611,12 +7072,21 @@ function validateLocationDoc(doc) {
   if (typeof doc.description !== "string" || !doc.description.trim()) {
     return { valid: false, warning: createInvalidDocWarning(doc, `Location '${doc.id}' is missing a description.`) };
   }
-  if (!isOptionalStringArray(doc.tags) || !isOptionalStringArray(doc.atmosphere) || !isOptionalStringArray(doc.notableFeatures) || !isOptionalStringArray(doc.items) || !isOptionalStringArray(doc.characters)) {
+  if (!isOptionalSpaceKind(doc.spaceKind)) {
     return {
       valid: false,
       warning: createInvalidDocWarning(
         doc,
-        `Location '${doc.id}' has one or more fields that must be string arrays.`
+        `Location '${doc.id}' has an invalid spaceKind.`
+      )
+    };
+  }
+  if (!isOptionalStringArray(doc.tags) || !isOptionalDirectionArray(doc.invalidDirections) || !isOptionalStringArray(doc.atmosphere) || !isOptionalStringArray(doc.notableFeatures) || !isOptionalStringArray(doc.items) || !isOptionalStringArray(doc.characters)) {
+    return {
+      valid: false,
+      warning: createInvalidDocWarning(
+        doc,
+        `Location '${doc.id}' has one or more fields with invalid array values.`
       )
     };
   }
@@ -9875,6 +10345,465 @@ function move(state, direction) {
   };
 }
 
+// src/lib/worldengine/generationPrompt.ts
+function stringifyPretty(value) {
+  return JSON.stringify(value, null, 2);
+}
+function toLocationSummary(location) {
+  if (!location) {
+    return null;
+  }
+  return {
+    id: location.id,
+    title: location.title,
+    spaceKind: location.spaceKind ?? null,
+    description: location.description,
+    tags: location.tags ?? [],
+    invalidDirections: location.invalidDirections ?? [],
+    atmosphere: location.atmosphere ?? [],
+    notableFeatures: location.notableFeatures ?? []
+  };
+}
+function getNodeNeighborSummaries(state, locationId) {
+  const result = {
+    north: null,
+    east: null,
+    south: null,
+    west: null
+  };
+  if (!state.graph) {
+    return result;
+  }
+  const node = state.graph.nodes[locationId];
+  if (!node) {
+    return result;
+  }
+  for (const direction of Object.keys(result)) {
+    const neighborId = node.connections[direction];
+    if (!neighborId) {
+      continue;
+    }
+    const neighbor = state.locationsById[neighborId];
+    if (!neighbor) {
+      continue;
+    }
+    result[direction] = toLocationSummary(neighbor);
+  }
+  return result;
+}
+function getNeighborSummaries(state) {
+  const result = {
+    north: null,
+    east: null,
+    south: null,
+    west: null
+  };
+  if (!state.currentLocationId) {
+    return result;
+  }
+  const directNeighbors = getNodeNeighborSummaries(state, state.currentLocationId);
+  for (const direction of Object.keys(result)) {
+    const directNeighbor = directNeighbors[direction];
+    if (!directNeighbor || typeof directNeighbor.id !== "string") {
+      continue;
+    }
+    result[direction] = {
+      ...directNeighbor,
+      neighbors: getNodeNeighborSummaries(state, directNeighbor.id)
+    };
+  }
+  return result;
+}
+function splitTemplateAroundInput(template) {
+  const match = template.match(/{{\s*(INPUT_JSON|input_json)\s*}}/);
+  if (!match || match.index === void 0) {
+    return {
+      before: template,
+      after: "",
+      hasInputToken: false
+    };
+  }
+  return {
+    before: template.slice(0, match.index),
+    after: template.slice(match.index + match[0].length),
+    hasInputToken: true
+  };
+}
+function trimTrailingInputLabel(value) {
+  return value.replace(/\n?\s*Input:\s*$/i, "").trim();
+}
+function trimLeadingOutputLabel(value) {
+  return value.replace(/^\s*Output:\s*/i, "").trim();
+}
+function buildTemplateVariables(input) {
+  const { worldState, previousLocationId, requestedDirection, outputSchema } = input;
+  const currentLocation = worldState.currentLocationId ? worldState.locationsById[worldState.currentLocationId] : void 0;
+  const previousLocation = previousLocationId ? worldState.locationsById[previousLocationId] : void 0;
+  const neighbors = getNeighborSummaries(worldState);
+  const worldContext = {
+    requestedDirection,
+    currentLocationId: worldState.currentLocationId ?? null,
+    currentLocation: toLocationSummary(currentLocation),
+    previousLocationId: previousLocationId ?? null,
+    previousLocation: toLocationSummary(previousLocation),
+    neighbors,
+    warnings: worldState.warnings.map((warning) => warning.message)
+  };
+  const inputObject = {
+    requestedDirection,
+    currentLocation: toLocationSummary(currentLocation),
+    previousLocation: toLocationSummary(previousLocation),
+    neighbors,
+    graphCurrentLocationId: worldState.currentLocationId ?? null
+  };
+  const outputSchemaJson = stringifyPretty(outputSchema);
+  const worldContextJson = stringifyPretty(worldContext);
+  const inputJson = stringifyPretty(inputObject);
+  const variables = {
+    requested_direction: requestedDirection,
+    current_location_json: stringifyPretty(toLocationSummary(currentLocation)),
+    previous_location_json: stringifyPretty(toLocationSummary(previousLocation)),
+    neighbors_json: stringifyPretty(neighbors),
+    world_context: worldContextJson,
+    output_schema_json: outputSchemaJson,
+    input_json: inputJson,
+    INPUT_JSON: inputJson,
+    context_injection: ""
+  };
+  return {
+    variables,
+    inputJson,
+    worldContextJson
+  };
+}
+function replaceTemplateVariables(template, variables) {
+  return template.replace(/{{\s*([A-Za-z0-9_]+)\s*}}/g, (match, key) => {
+    if (!(key in variables)) {
+      return match;
+    }
+    return variables[key] ?? "";
+  });
+}
+function buildGenerationPrompt(input) {
+  const { templates } = input;
+  const { variables, inputJson, worldContextJson } = buildTemplateVariables(input);
+  const contextInjection = replaceTemplateVariables(
+    templates.contextInjectionPromptTemplate,
+    variables
+  ).trim();
+  const variablesWithContext = {
+    ...variables,
+    context_injection: contextInjection
+  };
+  const templateParts = splitTemplateAroundInput(templates.generationPromptTemplate);
+  const generationSystemBody = trimTrailingInputLabel(replaceTemplateVariables(
+    templateParts.before,
+    variablesWithContext
+  ));
+  const generationUserTail = trimLeadingOutputLabel(replaceTemplateVariables(
+    templateParts.after,
+    variablesWithContext
+  ));
+  const systemPrompt = [contextInjection, generationSystemBody].filter(Boolean).join("\n\n").trim();
+  const userPrompt = templateParts.hasInputToken ? [`Input:
+${inputJson}`, generationUserTail].filter(Boolean).join("\n\n").trim() : [`Input:
+${inputJson}`, "Return only the JSON response, with no additional text or explanation."].join("\n\n");
+  const promptMessages = [
+    {
+      role: "system",
+      content: systemPrompt
+    },
+    {
+      role: "user",
+      content: userPrompt
+    }
+  ];
+  const quietPrompt = `System:
+${systemPrompt}
+
+User:
+${userPrompt}`.trim();
+  return {
+    quietPrompt,
+    promptMessages,
+    variables: variablesWithContext,
+    inputJson,
+    worldContextJson
+  };
+}
+
+// src/lib/worldengine/generationService.ts
+var LOCATION_GENERATION_JSON_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["decision", "requestedDirection", "briefReason", "location"],
+  properties: {
+    decision: {
+      type: "string",
+      enum: ["create", "none"]
+    },
+    requestedDirection: {
+      type: "string",
+      enum: ["north", "east", "south", "west"]
+    },
+    briefReason: {
+      type: "string",
+      minLength: 1
+    },
+    location: {
+      anyOf: [
+        {
+          type: "null"
+        },
+        {
+          type: "object",
+          additionalProperties: false,
+          required: ["id", "title", "spaceKind", "description"],
+          properties: {
+            id: {
+              type: "string",
+              minLength: 1
+            },
+            title: {
+              type: "string",
+              minLength: 1
+            },
+            spaceKind: {
+              type: "string",
+              enum: ["room", "interior", "entrance", "building", "path", "hub", "exterior"]
+            },
+            description: {
+              type: "string",
+              minLength: 1
+            },
+            tags: {
+              type: "array",
+              items: { type: "string" }
+            },
+            invalidDirections: {
+              type: "array",
+              items: {
+                type: "string",
+                enum: ["north", "east", "south", "west"]
+              }
+            },
+            atmosphere: {
+              type: "array",
+              items: { type: "string" }
+            },
+            notableFeatures: {
+              type: "array",
+              items: { type: "string" }
+            }
+          }
+        }
+      ]
+    }
+  }
+};
+var VALID_SPACE_KINDS2 = ["room", "interior", "entrance", "building", "path", "hub", "exterior"];
+var OPPOSITE_DIRECTION2 = {
+  north: "south",
+  east: "west",
+  south: "north",
+  west: "east"
+};
+function getDefaultTemplates() {
+  const settings = getWorldEngineSettings();
+  return {
+    generationPromptTemplate: settings.generationPromptTemplate,
+    contextInjectionPromptTemplate: settings.contextInjectionPromptTemplate
+  };
+}
+function isPlainObject6(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isDirection(value) {
+  return value === "north" || value === "east" || value === "south" || value === "west";
+}
+function isSpaceKind(value) {
+  return VALID_SPACE_KINDS2.includes(value);
+}
+function extractJsonFromTextCandidate(candidate) {
+  const trimmed = candidate.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const normalized = trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  try {
+    const parsed = JSON.parse(normalized);
+    return isPlainObject6(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+function normalizeRawGenerationResponse(response) {
+  const parsed = extractJsonFromTextCandidate(response);
+  return parsed ? JSON.stringify(parsed) : response;
+}
+function sanitizeGeneratedLocation(location, requestedDirection) {
+  const reverseDirection = OPPOSITE_DIRECTION2[requestedDirection];
+  const invalidDirections = location.invalidDirections?.filter((direction) => direction !== reverseDirection);
+  if (invalidDirections === void 0 || invalidDirections.length === (location.invalidDirections?.length ?? 0)) {
+    return location;
+  }
+  return {
+    ...location,
+    invalidDirections
+  };
+}
+function parseLocationGenerationResponse(rawResponse, requestedDirection, worldState) {
+  let parsed;
+  try {
+    parsed = JSON.parse(rawResponse);
+  } catch {
+    return {
+      ok: false,
+      error: "Generation response was not valid JSON.",
+      rawResponse
+    };
+  }
+  if (!isPlainObject6(parsed)) {
+    return {
+      ok: false,
+      error: "Generation response must be a JSON object.",
+      rawResponse
+    };
+  }
+  const decision = parsed.decision;
+  const parsedDirection = parsed.requestedDirection;
+  const briefReason = parsed.briefReason;
+  if (!(decision === "create" || decision === "none")) {
+    return {
+      ok: false,
+      error: "Generation response must include decision: 'create' | 'none'.",
+      rawResponse
+    };
+  }
+  if (!isDirection(parsedDirection)) {
+    return {
+      ok: false,
+      error: "Generation response requestedDirection must be one of north/east/south/west.",
+      rawResponse
+    };
+  }
+  if (parsedDirection !== requestedDirection) {
+    return {
+      ok: false,
+      error: `Generation response direction '${parsedDirection}' did not match requested '${requestedDirection}'.`,
+      rawResponse
+    };
+  }
+  if (typeof briefReason !== "string" || !briefReason.trim()) {
+    return {
+      ok: false,
+      error: "Generation response briefReason must be a non-empty string.",
+      rawResponse
+    };
+  }
+  if (decision === "none") {
+    return {
+      ok: true,
+      value: {
+        decision,
+        requestedDirection,
+        briefReason,
+        location: null
+      },
+      rawResponse
+    };
+  }
+  if (!isPlainObject6(parsed.location)) {
+    return {
+      ok: false,
+      error: "Generation response must include a location object for decision 'create'.",
+      rawResponse
+    };
+  }
+  const candidateLocationLike = {
+    kind: "location",
+    ...parsed.location
+  };
+  const locationValidation = validateWorldEngineDoc(candidateLocationLike);
+  if (!locationValidation.valid) {
+    return {
+      ok: false,
+      error: locationValidation.warning?.message ?? "Generated location failed validation.",
+      rawResponse
+    };
+  }
+  const candidateLocation = sanitizeGeneratedLocation(
+    candidateLocationLike,
+    requestedDirection
+  );
+  if (!isSpaceKind(candidateLocation.spaceKind)) {
+    return {
+      ok: false,
+      error: "Generated location must include a valid spaceKind.",
+      rawResponse
+    };
+  }
+  if (worldState.locationsById[candidateLocation.id]) {
+    return {
+      ok: false,
+      error: `Generated location id '${candidateLocation.id}' already exists in this world.`,
+      rawResponse
+    };
+  }
+  return {
+    ok: true,
+    value: {
+      decision,
+      requestedDirection,
+      briefReason,
+      location: candidateLocation
+    },
+    rawResponse
+  };
+}
+async function generateLocationProposal(input) {
+  const templates = input.templates ?? getDefaultTemplates();
+  const { quietPrompt, promptMessages } = buildGenerationPrompt({
+    worldState: input.worldState,
+    requestedDirection: input.requestedDirection,
+    previousLocationId: input.previousLocationId,
+    templates,
+    outputSchema: LOCATION_GENERATION_JSON_SCHEMA
+  });
+  const generator = input.generateRaw ?? ((params) => {
+    const context = SillyTavern.getContext();
+    if (typeof context.generateRaw !== "function") {
+      throw new Error("SillyTavern context does not expose generateRaw.");
+    }
+    return context.generateRaw(params);
+  });
+  let rawResponse;
+  try {
+    const rawData = await generator({
+      prompt: promptMessages,
+      quietToLoud: false,
+      ...input.quietPromptOverrides
+    });
+    console.log("[WorldEngine] generateRaw payload:", rawData);
+    rawResponse = normalizeRawGenerationResponse(rawData);
+  } catch (error) {
+    return {
+      ok: false,
+      error: `Raw generation failed: ${error instanceof Error ? error.message : String(error)}`,
+      prompt: quietPrompt
+    };
+  }
+  const parsed = parseLocationGenerationResponse(
+    rawResponse,
+    input.requestedDirection,
+    input.worldState
+  );
+  return {
+    ...parsed,
+    prompt: quietPrompt
+  };
+}
+
 // src/index.ts
 var MENU_ENTRY_ID = "option_worldengine_viewer";
 var MENU_INSERT_AFTER_SELECTOR = "#option_select_chat";
@@ -9890,11 +10819,18 @@ var panelSettingsUnsubscribe = null;
 var chatEventBindingsInitialized = false;
 var activeLoadToken = 0;
 var currentWorldState = null;
+var isGenerationInFlight = false;
 var panelViewModel = {
   enabled: true,
   runtimeStatus: "no-datasource"
 };
 var ALL_DIRECTIONS2 = ["north", "east", "south", "west"];
+var OPPOSITE_DIRECTION3 = {
+  north: "south",
+  east: "west",
+  south: "north",
+  west: "east"
+};
 function getAvailableDirections(state) {
   if (!state) {
     return [];
@@ -9918,12 +10854,128 @@ function getNeighborNames(state) {
   }
   return result;
 }
-function handleMoveDirection(direction) {
+function canGenerateDirection(state, direction) {
+  if (!state?.currentLocationId) {
+    return false;
+  }
+  if (canMove(state, direction)) {
+    return false;
+  }
+  const currentLocation = state.locationsById[state.currentLocationId];
+  return !currentLocation?.invalidDirections?.includes(direction);
+}
+function getGeneratableDirections(state) {
+  if (!state) {
+    return [];
+  }
+  return ALL_DIRECTIONS2.filter((direction) => canGenerateDirection(state, direction));
+}
+function buildGeneratedGraph(state, location, requestedDirection, moveToGeneratedLocation) {
+  if (!state.graph || !state.currentLocationId) {
+    return null;
+  }
+  const currentLocationId = state.currentLocationId;
+  const currentNode = state.graph.nodes[currentLocationId];
+  if (!currentNode || currentNode.connections[requestedDirection]) {
+    return null;
+  }
+  const reverseDirection = OPPOSITE_DIRECTION3[requestedDirection];
+  const generatedNode = {
+    id: location.id,
+    kind: "location",
+    generated: true,
+    connections: {
+      [reverseDirection]: currentLocationId
+    }
+  };
+  return {
+    ...state.graph,
+    currentLocationId: moveToGeneratedLocation ? location.id : state.graph.currentLocationId,
+    nodes: {
+      ...state.graph.nodes,
+      [currentLocationId]: {
+        ...currentNode,
+        connections: {
+          ...currentNode.connections,
+          [requestedDirection]: location.id
+        }
+      },
+      [location.id]: generatedNode
+    }
+  };
+}
+async function persistGeneratedLocation(state, requestedDirection, location, moveToGeneratedLocation) {
+  const bookName = getSelectedWorldEngineBookName();
+  if (!bookName) {
+    return { ok: false, error: "No WorldEngine datasource is selected for this chat." };
+  }
+  const nextGraph = buildGeneratedGraph(state, location, requestedDirection, moveToGeneratedLocation);
+  if (!nextGraph) {
+    return { ok: false, error: "Could not build graph changes for the generated location." };
+  }
+  const savedLocation = await saveWorldEngineLocation(bookName, location);
+  if (!savedLocation) {
+    return { ok: false, error: `Failed to save generated location '${location.title}'.` };
+  }
+  const savedGraph = await saveWorldEngineGraph(bookName, nextGraph);
+  if (!savedGraph) {
+    return { ok: false, error: "Failed to save graph changes for the generated location." };
+  }
+  if (moveToGeneratedLocation && state.currentLocationId) {
+    setCurrentWorldEngineLocationId(location.id, state.currentLocationId);
+  }
+  await reloadWorldEngineData();
+  return { ok: true };
+}
+async function handleMoveDirection(direction) {
   if (!currentWorldState) {
     return;
   }
   if (!canMove(currentWorldState, direction)) {
-    return;
+    const settings = getWorldEngineSettings();
+    if (!settings.enableAutogeneration || !canGenerateDirection(currentWorldState, direction)) {
+      return;
+    }
+    if (isGenerationInFlight) {
+      toastr.info("A generation request is already in progress.");
+      return;
+    }
+    const chatState = getWorldEngineChatState();
+    const snapshot = currentWorldState;
+    isGenerationInFlight = true;
+    try {
+      toastr.info(`Generating '${direction}'...`);
+      const result = await generateLocationProposal({
+        worldState: snapshot,
+        requestedDirection: direction,
+        previousLocationId: chatState.previousLocationId
+      });
+      if (!result.ok) {
+        toastr.warning(result.error ?? "Generation did not return a usable result.");
+        showGenerationPreview(result, direction, snapshot);
+        return;
+      }
+      if (result.value?.decision !== "create" || !result.value.location) {
+        toastr.info(`Generation returned 'none' for ${direction}.`);
+        showGenerationPreview(result, direction, snapshot);
+        return;
+      }
+      const persistResult = await persistGeneratedLocation(
+        snapshot,
+        direction,
+        result.value.location,
+        true
+      );
+      if (!persistResult.ok) {
+        toastr.warning(persistResult.error ?? "Failed to save generated location.");
+        showGenerationPreview(result, direction, snapshot);
+        return;
+      }
+      toastr.success(`Generated and saved '${result.value.location.title}' (${direction}).`);
+      return;
+    } finally {
+      isGenerationInFlight = false;
+    }
   }
   const previousLocationId = currentWorldState.currentLocationId;
   const nextState = move(currentWorldState, direction);
@@ -10082,6 +11134,147 @@ function updatePanelViewModel(nextViewModel) {
     ...nextViewModel
   };
 }
+function showGenerationPreview(result, requestedDirection, stateAtGeneration) {
+  const context = getContext4();
+  const container = document.createElement("div");
+  container.className = "worldengine-datasource-selector";
+  const headline = document.createElement("p");
+  headline.className = "worldengine-settings__helper";
+  headline.textContent = `Manual generation preview for '${requestedDirection}'. This does not save any changes yet.`;
+  const summary = document.createElement("p");
+  summary.className = "worldengine-preview__summary";
+  if (!result.ok) {
+    summary.textContent = `Generation failed: ${result.error ?? "Unknown generation error."}`;
+    summary.style.color = "var(--warning, #ff8f8f)";
+  } else if (result.value?.decision === "none") {
+    summary.textContent = `Decision: none \u2014 ${result.value.briefReason}`;
+  } else {
+    summary.textContent = `Decision: create \u2014 ${result.value?.briefReason ?? "No reason provided."}`;
+  }
+  const payload = document.createElement("textarea");
+  payload.className = "worldengine-settings__textarea";
+  payload.readOnly = true;
+  payload.value = JSON.stringify(
+    {
+      ok: result.ok,
+      requestedDirection,
+      result: result.value ?? null,
+      error: result.error,
+      rawResponse: result.rawResponse
+    },
+    null,
+    2
+  );
+  const details = document.createElement("div");
+  details.className = "worldengine-preview";
+  if (result.ok && result.value?.decision === "create" && result.value.location) {
+    const detailTitle = document.createElement("p");
+    detailTitle.className = "worldengine-preview__line";
+    detailTitle.innerHTML = `<strong>Title:</strong> ${result.value.location.title}`;
+    const detailDescription = document.createElement("p");
+    detailDescription.className = "worldengine-preview__description";
+    detailDescription.innerHTML = `<strong>Description:</strong> ${result.value.location.description}`;
+    details.append(detailTitle, detailDescription);
+  }
+  const rawLabel = document.createElement("p");
+  rawLabel.className = "worldengine-preview__raw-label";
+  rawLabel.textContent = "Raw Output";
+  const status = document.createElement("p");
+  status.className = "worldengine-settings__helper";
+  status.style.minHeight = "1.5rem";
+  const canSaveProposal = Boolean(result.ok && result.value?.decision === "create" && result.value.location);
+  if (canSaveProposal) {
+    const actionRow = document.createElement("div");
+    actionRow.className = "worldengine-preview__actions";
+    const saveButton = document.createElement("button");
+    saveButton.type = "button";
+    saveButton.className = "worldengine-button worldengine-preview__save-button";
+    saveButton.textContent = "Save Generated Location";
+    saveButton.addEventListener("click", async () => {
+      if (!result.value?.location) {
+        return;
+      }
+      saveButton.disabled = true;
+      status.textContent = "Saving generated location...";
+      const persistResult = await persistGeneratedLocation(
+        stateAtGeneration,
+        requestedDirection,
+        result.value.location,
+        false
+      );
+      if (persistResult.ok) {
+        status.textContent = `Saved '${result.value.location.title}'.`;
+      } else {
+        status.textContent = persistResult.error ?? "Failed to save generated location.";
+        saveButton.disabled = false;
+      }
+    });
+    actionRow.append(saveButton, status);
+    container.append(headline, summary);
+    if (details.childElementCount > 0) {
+      container.append(details);
+    }
+    container.append(actionRow, rawLabel, payload);
+  } else {
+    container.append(headline, summary);
+    if (details.childElementCount > 0) {
+      container.append(details);
+    }
+    container.append(status, rawLabel, payload);
+  }
+  void context.callGenericPopup(
+    container,
+    context.POPUP_TYPE.DISPLAY,
+    "WorldEngine Generation Preview",
+    {
+      wider: true,
+      okButton: false,
+      cancelButton: false
+    }
+  );
+}
+async function handleManualGenerate() {
+  const settings = getWorldEngineSettings();
+  if (settings.enableAutogeneration) {
+    toastr.info("Autogeneration is enabled. Disable it in settings to use manual Generate testing.");
+    return;
+  }
+  if (isGenerationInFlight) {
+    toastr.info("A generation request is already in progress.");
+    return;
+  }
+  if (!currentWorldState || !currentWorldState.currentLocationId) {
+    toastr.warning("No current location is loaded for generation.");
+    return;
+  }
+  const unknownDirections = getGeneratableDirections(currentWorldState);
+  if (unknownDirections.length === 0) {
+    toastr.info("No generatable directions are available from the current location.");
+    return;
+  }
+  const requestedDirection = unknownDirections[0];
+  const chatState = getWorldEngineChatState();
+  const snapshot = currentWorldState;
+  isGenerationInFlight = true;
+  try {
+    toastr.info(`Testing generation for '${requestedDirection}'...`);
+    const result = await generateLocationProposal({
+      worldState: snapshot,
+      requestedDirection,
+      previousLocationId: chatState.previousLocationId
+    });
+    if (result.ok) {
+      toastr.success(
+        result.value?.decision === "create" ? `Generation proposed '${result.value.location?.title ?? "a new location"}' (${requestedDirection}).` : `Generation returned 'none' for ${requestedDirection}.`
+      );
+    } else {
+      toastr.warning(result.error ?? "Generation did not return a usable result.");
+    }
+    showGenerationPreview(result, requestedDirection, snapshot);
+  } finally {
+    isGenerationInFlight = false;
+  }
+}
 function renderPanel() {
   const settings = getWorldEngineSettings();
   if (!panelRoot) {
@@ -10092,7 +11285,12 @@ function renderPanel() {
       ...panelViewModel,
       enabled: settings.enabled,
       onMove: handleMoveDirection,
-      onEditWorld: openWorldEngineEditor
+      onEditWorld: openWorldEngineEditor,
+      showGenerateButton: !settings.enableAutogeneration,
+      generatableDirections: settings.enableAutogeneration ? getGeneratableDirections(currentWorldState) : [],
+      onGenerate: () => {
+        void handleManualGenerate();
+      }
     })
   );
 }

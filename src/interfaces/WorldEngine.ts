@@ -19,7 +19,17 @@
 
 export type WorldKind = "location" | "item" | "character" | "graph";
 export type Direction = "north" | "east" | "south" | "west";
+export type WorldSpaceKind = "room" | "interior" | "entrance" | "building" | "path" | "hub" | "exterior";
 export type WorldSlug = string;
+export const WORLD_SPACE_KINDS: WorldSpaceKind[] = [
+  "room",
+  "interior",
+  "entrance",
+  "building",
+  "path",
+  "hub",
+  "exterior",
+];
 export type WorldEngineWarningCode =
   | "missing-block"
   | "multiple-blocks"
@@ -42,6 +52,8 @@ export interface WorldEngineBaseDoc {
 
 export interface WorldEngineLocationDoc extends WorldEngineBaseDoc {
   kind: "location";
+  spaceKind?: WorldSpaceKind;
+  invalidDirections?: Direction[];
   atmosphere?: string[];
   notableFeatures?: string[];
   items?: WorldSlug[];

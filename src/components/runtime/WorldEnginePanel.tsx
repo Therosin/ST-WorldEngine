@@ -15,9 +15,12 @@ export interface WorldEnginePanelProps {
   detailMessage?: string;
   warnings?: string[];
   availableDirections?: Direction[];
+  generatableDirections?: Direction[];
   neighborNames?: Partial<Record<Direction, string>>;
   onMove?: (direction: Direction) => void;
   onEditWorld?: () => void;
+  showGenerateButton?: boolean;
+  onGenerate?: () => void;
 }
 
 const DIRECTIONS: Direction[] = ["north", "east", "south", "west"];
@@ -52,9 +55,12 @@ const WorldEnginePanel: React.FC<WorldEnginePanelProps> = ({
   detailMessage,
   warnings,
   availableDirections = [],
+  generatableDirections = [],
   neighborNames = {},
   onMove,
   onEditWorld,
+  showGenerateButton = false,
+  onGenerate,
 }) => {
   const statusLabel = ({
     disabled: "Disabled",
@@ -65,10 +71,16 @@ const WorldEnginePanel: React.FC<WorldEnginePanelProps> = ({
   } as const)[runtimeStatus];
 
   const canGo = (direction: Direction) => availableDirections.includes(direction);
+  const canGenerate = (direction: Direction) => generatableDirections.includes(direction);
 
   const renderDirectionButton = (direction: Direction) => {
     const neighbor = neighborNames[direction];
-    const isEnabled = canGo(direction);
+    const isEnabled = canGo(direction) || canGenerate(direction);
+    const title = neighbor
+      ? `${direction}: ${neighbor}`
+      : canGenerate(direction)
+      ? `Generate and move ${direction}`
+      : direction;
 
     return (
       <button
@@ -81,7 +93,7 @@ const WorldEnginePanel: React.FC<WorldEnginePanelProps> = ({
         style={{ gridArea: DIRECTION_GRID_AREAS[direction] }}
         disabled={!isEnabled}
         onClick={() => onMove?.(direction)}
-        title={neighbor ? `${direction}: ${neighbor}` : direction}
+        title={title}
       >
         <span className="worldengine-panel__direction-letter">
           {DIRECTION_LABELS[direction]}
@@ -156,14 +168,28 @@ const WorldEnginePanel: React.FC<WorldEnginePanelProps> = ({
                   </div>
                 </div>
               )}
-              {onEditWorld && (
-                <button
-                  type="button"
-                  className="worldengine-button worldengine-panel__edit-button"
-                  onClick={onEditWorld}
-                >
-                  ✎ Edit World
-                </button>
+              <hr className="worldengine-panel__separator" />
+              {(showGenerateButton || onEditWorld) && (
+                <div className="worldengine-panel__actions">
+                  {showGenerateButton && onGenerate && (
+                    <button
+                      type="button"
+                      className="worldengine-button worldengine-panel__generate-button"
+                      onClick={onGenerate}
+                    >
+                      ✨ Generate
+                    </button>
+                  )}
+                  {onEditWorld && (
+                    <button
+                      type="button"
+                      className="worldengine-button worldengine-panel__edit-button"
+                      onClick={onEditWorld}
+                    >
+                      ✎ Edit World
+                    </button>
+                  )}
+                </div>
               )}
             </>
           )}
