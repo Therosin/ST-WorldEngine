@@ -1,0 +1,104 @@
+import type { WorldEngineChatState, WorldSlug } from "../../interfaces/WorldEngine.ts";
+
+export const WORLDENGINE_CHAT_METADATA_KEY = "WorldEngine";
+export const WORLDENGINE_LEGACY_DATASOURCE_METADATA_KEY = "worldEngineBookName";
+
+function getContext() {
+  return SillyTavern.getContext();
+}
+
+function getActiveChatId(): string | undefined {
+  const chatId = getContext().getCurrentChatId?.();
+  return typeof chatId === "string" && chatId.trim() ? chatId : undefined;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function saveChatMetadata(): void {
+  const context = getContext();
+  if (typeof context.saveMetadataDebounced === "function") {
+    context.saveMetadataDebounced();
+  } else if (typeof context.saveMetadata === "function") {
+    context.saveMetadata();
+  }
+}
+
+export function hasActiveChatContext(): boolean {
+  return getActiveChatId() !== undefined;
+}
+
+export function getWorldEngineChatState(): WorldEngineChatState {
+  if (!hasActiveChatContext()) {
+    return {};
+  }
+
+  const metadata = getContext().chatMetadata;
+  const scopedValue = metadata?.[WORLDENGINE_CHAT_METADATA_KEY];
+  const legacyDatasourceName = metadata?.[WORLDENGINE_LEGACY_DATASOURCE_METADATA_KEY];
+
+  if (!isPlainObject(scopedValue)) {
+    return typeof legacyDatasourceName === "string" && legacyDatasourceName.trim()
+      ? { version: 1, datasourceName: legacyDatasourceName.trim() }
+      : {};
+  }
+
+  const datasourceName = typeof scopedValue.datasourceName === "string" && scopedValue.datasourceName.trim()
+    ? scopedValue.datasourceName.trim()
+    : typeof legacyDatasourceName === "string" && legacyDatasourceName.trim()
+    ? legacyDatasourceName.trim()
+    : undefined;
+  const currentLocationId = typeof scopedValue.currentLocationId === "string" && scopedValue.currentLocationId.trim()
+    ? scopedValue.currentLocationId.trim()
+    : undefined;
+
+  return {
+    version: 1,
+    datasourceName,
+    currentLocationId,
+  };
+}
+
+export function setWorldEngineChatState(nextState: WorldEngineChatState): void {
+  if (!hasActiveChatContext()) {
+    return;
+  }
+
+  getContext().updateChatMetadata?.({
+    [WORLDENGINE_CHAT_METADATA_KEY]: {
+      version: 1,
+      datasourceName: nextState.datasourceName,
+      currentLocationId: nextState.currentLocationId,
+    },
+  });
+  saveChatMetadata();
+}
+
+export function getSelectedWorldEngineBookName(): string | null {
+  return getWorldEngineChatState().datasourceName ?? null;
+}
+
+export function setSelectedWorldEngineBookName(name: string): void {
+  const currentState = getWorldEngineChatState();
+  const trimmedName = name.trim();
+  setWorldEngineChatState({
+    ...currentState,
+    datasourceName: trimmedName,
+    currentLocationId: currentState.datasourceName === trimmedName
+      ? currentState.currentLocationId
+      : undefined,
+  });
+}
+
+export function getCurrentWorldEngineLocationId(): WorldSlug | null {
+  return getWorldEngineChatState().currentLocationId ?? null;
+}
+
+export function setCurrentWorldEngineLocationId(currentLocationId: WorldSlug): void {
+  const currentState = getWorldEngineChatState();
+  setWorldEngineChatState({
+    ...currentState,
+    currentLocationId,
+  });
+}

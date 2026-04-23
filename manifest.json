@@ -6,6 +6,7 @@
   "auto_update": false,
   "loading_order": 5,
   "js": "index.js",
+  "css": "dist/extension.css",
   "requires": [],
   "optional": []
 }

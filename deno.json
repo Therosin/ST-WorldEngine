@@ -31,7 +31,11 @@
   "lint": {
     "exclude": [
       "./types/**/*",
-      "./dist/**/*"
+      "./dist/**/*",
+      "./index.js"
     ]
-  }
+  },
+  "exclude": [
+    "./index.js"
+  ]
 }

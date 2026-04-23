@@ -27,6 +27,11 @@ export {};
 // Note: This file will not be transpiled by TypeScript, so you can add any global object you want to access globally
 // without having to import them in each file
 declare global {
+    interface ChatMetadata {
+        WorldEngine?: import("./interfaces/WorldEngine.ts").WorldEngineChatState;
+        worldEngineBookName?: string;
+    }
+
     var toastr: typeof import("npm:toastr");
 
     interface SillyTavern {
@@ -41,5 +46,6 @@ declare global {
     // Add custom properties to the SillyTavern context
     interface SillyTavernContext {
         customProperty: string;
+        getWorldInfoNames(): Promise<string[]>;
     }
 }

@@ -6,25 +6,6 @@ import {
   type WorldEngineSettings,
 } from "../../lib/sillytavern/worldEngineSettings.ts";
 
-const drawerHeaderStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-};
-
-const helperTextStyle: React.CSSProperties = {
-  display: "block",
-  fontSize: "0.85em",
-  opacity: 0.85,
-  marginTop: "0.35rem",
-};
-
-const textareaStyle: React.CSSProperties = {
-  width: "100%",
-  minHeight: "7rem",
-  resize: "vertical",
-};
-
 interface WorldEngineSettingsPanelState {
   isOpen: boolean;
   settings: WorldEngineSettings;
@@ -64,7 +45,6 @@ class WorldEngineSettingsPanel extends React.Component<
           <div
             className="inline-drawer-toggle inline-drawer-header"
             onClick={() => this.setState((value) => ({ isOpen: !value.isOpen }))}
-            style={drawerHeaderStyle}
           >
             <strong>WorldEngine</strong>
             <div
@@ -75,50 +55,47 @@ class WorldEngineSettingsPanel extends React.Component<
           </div>
           {isOpen && (
             <div className="inline-drawer-content">
-              <div className="flex-container" style={{ flexDirection: "column", gap: "1rem" }}>
+              <div className="worldengine-settings__content">
                 <label htmlFor="worldengine-enabled">
                   <input
                     id="worldengine-enabled"
                     type="checkbox"
                     checked={settings.enabled}
-                    onChange={(event) =>
+                    onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                       setWorldEngineSetting("enabled", event.target.checked)}
                   />
                   {" "}
                   Enable WorldEngine
-                  <span style={helperTextStyle}>
+                  <span className="worldengine-settings__helper">
                     Disables the mounted runtime viewer without removing stored configuration.
                   </span>
                 </label>
 
                 <label htmlFor="worldengine-generation-prompt">
                   <strong>Generation Prompt Template</strong>
-                  <span style={helperTextStyle}>
+                  <span className="worldengine-settings__helper">
                     Future location-generation prompt text. Keep it editable so different models can be tuned later.
                   </span>
                 </label>
                 <textarea
                   id="worldengine-generation-prompt"
-                  style={textareaStyle}
+                  className="worldengine-settings__textarea"
                   value={settings.generationPromptTemplate}
-                  onChange={(event) =>
-                    setWorldEngineSetting(
-                      "generationPromptTemplate",
-                      event.target.value,
-                    )}
+                  onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) =>
+                    setWorldEngineSetting("generationPromptTemplate", event.target.value)}
                 />
 
                 <label htmlFor="worldengine-context-prompt">
                   <strong>Context Injection Prompt Template</strong>
-                  <span style={helperTextStyle}>
+                  <span className="worldengine-settings__helper">
                     Future structured prompt prefix for current-location awareness and nearby world context.
                   </span>
                 </label>
                 <textarea
                   id="worldengine-context-prompt"
-                  style={textareaStyle}
+                  className="worldengine-settings__textarea"
                   value={settings.contextInjectionPromptTemplate}
-                  onChange={(event) =>
+                  onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) =>
                     setWorldEngineSetting(
                       "contextInjectionPromptTemplate",
                       event.target.value,

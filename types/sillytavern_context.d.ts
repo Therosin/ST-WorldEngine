@@ -1,24 +1,24 @@
 // deno-lint-ignore-file no-explicit-any
 // Copyright (C) 2024 Theros <https://github.com/therosin>
-// 
+//
 // This file is part of SillyTavern-Extensions.
-// 
+//
 // SillyTavern-Extensions is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-// 
+//
 // SillyTavern-Extensions is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU General Public License for more details.
-// 
+//
 // You should have received a copy of the GNU General Public License
 // along with SillyTavern-Extensions.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * This file provides detailed type definitions for the Context object returned by SillyTavern's getContext() method.
- * It is designed to be used as part of the global augmentation of SillyTavern within `global.d.ts`, 
+ * It is designed to be used as part of the global augmentation of SillyTavern within `global.d.ts`,
  * allowing developers to have a full understanding of the properties and methods available within the context.
  */
 
@@ -73,7 +73,7 @@ interface SillyTavernContext {
     renderExtensionTemplateAsync: (template: string, data: any) => Promise<string>;
     registerDataBankScraper: (scraper: () => void) => void;
     callPopup: (popupType: string, message: string) => void;
-    callGenericPopup: (title: string, message: string) => void;
+    callGenericPopup: (content: any, popupType: number, title: string, options?: any) => Promise<any>;
     showLoader: () => void;
     hideLoader: () => void;
     mainApi: string;

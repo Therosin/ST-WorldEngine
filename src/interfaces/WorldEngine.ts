@@ -126,6 +126,12 @@ export interface WorldState {
   warnings: WorldEngineWarning[];
 }
 
+export interface WorldEngineChatState {
+  version?: 1;
+  datasourceName?: string;
+  currentLocationId?: WorldSlug;
+}
+
 export interface LoadWorldStateResult {
   entries: ParsedWorldEngineEntry[];
   worldState: WorldState;

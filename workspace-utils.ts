@@ -4,6 +4,7 @@
  */
 
 import * as esbuild from 'esbuild';
+import * as sass from 'sass';
 
 // original type definitions from SillyTavern repository
 const GLOBAL_TYPES_URL = "https://raw.githubusercontent.com/SillyTavern/SillyTavern/release/public/global.d.ts";
@@ -84,10 +85,14 @@ const updateImportMap = async (): Promise<void> => {
     console.log("🔄 Updating import map...");
     try {
         const imports = {
-            "react": "https://esm.sh/react@18.3.1?bundle&target=es2022",
-            "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime?bundle&target=es2022",
-            "react-dom": "https://esm.sh/react-dom@18.3.1?bundle&target=es2022&deps=react@18.3.1",
-            "react-dom/client": "https://esm.sh/react-dom@18.3.1/client?bundle&target=es2022&deps=react@18.3.1",
+            "@std/assert": "jsr:@std/assert@^1.0.14",
+            "@std/yaml": "jsr:@std/yaml@^1.0.9",
+            "esbuild": "npm:esbuild@0.27.3",
+            "sass": "npm:sass@1.93.2",
+            "react": "https://esm.sh/react@18.3.1?target=es2022",
+            "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime?target=es2022",
+            "react-dom": "https://esm.sh/react-dom@18.3.1?target=es2022&deps=react@18.3.1",
+            "react-dom/client": "https://esm.sh/react-dom@18.3.1/client?target=es2022&deps=react@18.3.1",
             "jquery": "https://esm.sh/jquery@latest",
             "localforage": "https://esm.sh/localforage@1.10.0",
             "moment": "https://esm.sh/moment@2.30.1",
@@ -106,16 +111,67 @@ const loadImportMap = async (): Promise<Record<string, string>> => {
     return parsed.imports ?? {};
 };
 
+const jsrResolutionCache = new Map<string, string>();
+
+const resolveJsrSpecifier = async (specifier: string): Promise<string> => {
+    const cached = jsrResolutionCache.get(specifier);
+    if (cached) {
+        return cached;
+    }
+
+    const command = new Deno.Command("deno", {
+        args: ["info", "--json", specifier],
+        stdout: "piped",
+        stderr: "piped",
+    });
+    const result = await command.output();
+    if (!result.success) {
+        const errorText = new TextDecoder().decode(result.stderr);
+        throw new Error(`Failed to resolve ${specifier}: ${errorText}`);
+    }
+
+    const info = JSON.parse(new TextDecoder().decode(result.stdout)) as {
+        redirects?: Record<string, string>;
+    };
+    const resolved = info.redirects?.[specifier];
+    if (!resolved) {
+        throw new Error(`Could not determine redirected URL for ${specifier}.`);
+    }
+
+    jsrResolutionCache.set(specifier, resolved);
+    return resolved;
+};
+
+const getLoaderForPath = (path: string): esbuild.Loader => {
+    if (path.endsWith(".tsx")) return "tsx";
+    if (path.endsWith(".ts") || path.endsWith(".mts") || path.endsWith(".cts")) return "ts";
+    if (path.endsWith(".jsx")) return "jsx";
+    if (path.endsWith(".json")) return "json";
+    if (path.endsWith(".css")) return "css";
+    return "js";
+};
+
 const createImportMapPlugin = (imports: Record<string, string>): esbuild.Plugin => ({
     name: "import-map-http",
     setup(build) {
-        build.onResolve({ filter: /.*/ }, (args) => {
+        build.onResolve({ filter: /.*/ }, async (args) => {
             const mapped = imports[args.path];
-            if (mapped && /^https?:\/\//.test(mapped)) {
-                return {
-                    path: mapped,
-                    namespace: "http-url",
-                };
+            if (mapped) {
+                if (/^https?:\/\//.test(mapped)) {
+                    return {
+                        path: mapped,
+                        namespace: "http-url",
+                    };
+                }
+
+                if (mapped.startsWith("jsr:")) {
+                    return {
+                        path: await resolveJsrSpecifier(mapped),
+                        namespace: "http-url",
+                    };
+                }
+
+                return { path: mapped };
             }
 
             if (/^https?:\/\//.test(args.path)) {
@@ -143,7 +199,26 @@ const createImportMapPlugin = (imports: Record<string, string>): esbuild.Plugin 
 
             return {
                 contents: await response.text(),
-                loader: "js",
+                loader: getLoaderForPath(new URL(args.path).pathname),
+            };
+        });
+    },
+});
+
+const createScssPlugin = (): esbuild.Plugin => ({
+    name: "scss-loader",
+    setup(build) {
+        build.onLoad({ filter: /\.scss$/ }, (args) => {
+            const result = sass.compile(args.path, {
+                style: "expanded",
+                loadPaths: [Deno.cwd()],
+            });
+
+            const resolveDir = args.path.replace(/[\\/][^\\/]+$/, "");
+            return {
+                contents: result.css,
+                loader: "css",
+                resolveDir,
             };
         });
     },
@@ -163,7 +238,7 @@ const buildProject = async (): Promise<void> => {
             platform: 'browser',
             sourcemap: true,
             external: ['sillytavern/global'],
-            plugins: [createImportMapPlugin(imports)],
+            plugins: [createImportMapPlugin(imports), createScssPlugin()],
         });
 
         console.log("✅ Build succeeded.");
