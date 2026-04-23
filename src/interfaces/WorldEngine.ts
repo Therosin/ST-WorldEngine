@@ -130,6 +130,7 @@ export interface WorldEngineChatState {
   version?: 1;
   datasourceName?: string;
   currentLocationId?: WorldSlug;
+  previousLocationId?: WorldSlug;
 }
 
 export interface LoadWorldStateResult {

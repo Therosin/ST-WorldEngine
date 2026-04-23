@@ -52,11 +52,15 @@ export function getWorldEngineChatState(): WorldEngineChatState {
   const currentLocationId = typeof scopedValue.currentLocationId === "string" && scopedValue.currentLocationId.trim()
     ? scopedValue.currentLocationId.trim()
     : undefined;
+  const previousLocationId = typeof scopedValue.previousLocationId === "string" && scopedValue.previousLocationId.trim()
+    ? scopedValue.previousLocationId.trim()
+    : undefined;
 
   return {
     version: 1,
     datasourceName,
     currentLocationId,
+    previousLocationId,
   };
 }
 
@@ -70,6 +74,7 @@ export function setWorldEngineChatState(nextState: WorldEngineChatState): void {
       version: 1,
       datasourceName: nextState.datasourceName,
       currentLocationId: nextState.currentLocationId,
+      previousLocationId: nextState.previousLocationId,
     },
   });
   saveChatMetadata();
@@ -88,6 +93,9 @@ export function setSelectedWorldEngineBookName(name: string): void {
     currentLocationId: currentState.datasourceName === trimmedName
       ? currentState.currentLocationId
       : undefined,
+    previousLocationId: currentState.datasourceName === trimmedName
+      ? currentState.previousLocationId
+      : undefined,
   });
 }
 
@@ -95,10 +103,16 @@ export function getCurrentWorldEngineLocationId(): WorldSlug | null {
   return getWorldEngineChatState().currentLocationId ?? null;
 }
 
-export function setCurrentWorldEngineLocationId(currentLocationId: WorldSlug): void {
+export function setCurrentWorldEngineLocationId(
+  currentLocationId: WorldSlug,
+  previousLocationId?: WorldSlug | null,
+): void {
   const currentState = getWorldEngineChatState();
   setWorldEngineChatState({
     ...currentState,
     currentLocationId,
+    previousLocationId: previousLocationId === undefined
+      ? currentState.currentLocationId
+      : previousLocationId ?? undefined,
   });
 }

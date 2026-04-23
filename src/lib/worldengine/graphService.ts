@@ -2,6 +2,7 @@ import type {
   ParsedWorldEngineEntry,
   WorldEngineLocationDoc,
   WorldEngineWarning,
+  WorldGraphNode,
   WorldGraphDoc,
   WorldSlug,
   WorldState,
@@ -132,5 +133,43 @@ export function buildWorldState(
       currentLocationId,
       warnings,
     },
+  };
+}
+
+export function pruneWorldGraphForDeletedLocation(
+  graph: WorldGraphDoc,
+  deletedLocationId: WorldSlug,
+  fallbackCurrentLocationId?: WorldSlug | null,
+): WorldGraphDoc | null {
+  if (graph.start === deletedLocationId) {
+    return null;
+  }
+
+  const nextNodes = Object.fromEntries(
+    Object.entries(graph.nodes)
+      .filter(([nodeId]) => nodeId !== deletedLocationId)
+      .map(([nodeId, node]) => [
+        nodeId,
+        {
+          ...node,
+          connections: Object.fromEntries(
+            Object.entries(node.connections).map(([direction, targetId]) => [
+              direction,
+              targetId === deletedLocationId ? null : targetId,
+            ]),
+          ) as WorldGraphNode["connections"],
+        },
+      ]),
+  ) as Record<WorldSlug, WorldGraphNode>;
+  const nextCurrentLocationId = fallbackCurrentLocationId && nextNodes[fallbackCurrentLocationId]
+    ? fallbackCurrentLocationId
+    : graph.start;
+
+  return {
+    ...graph,
+    currentLocationId: graph.currentLocationId === deletedLocationId
+      ? nextCurrentLocationId
+      : graph.currentLocationId,
+    nodes: nextNodes,
   };
 }

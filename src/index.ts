@@ -13,7 +13,7 @@ import {
   subscribeWorldEngineSettings,
 } from "./lib/sillytavern/worldEngineSettings.ts";
 import {
-  getCurrentWorldEngineLocationId,
+  getWorldEngineChatState,
   getSelectedWorldEngineBookName,
   hasActiveChatContext,
   setCurrentWorldEngineLocationId,
@@ -22,9 +22,11 @@ import {
 import {
   loadSelectedWorldEngineDatasource,
   loadWorldInfoBookByName,
+  deleteWorldEngineLocation,
   saveWorldEngineLocation,
   saveWorldEngineGraph,
 } from "./lib/sillytavern/worldEngineDatasource.ts";
+import { resolveActiveLocationId } from "./lib/worldengine/locationHistory.ts";
 import { isValidWorldEngineDatasourceName } from "./lib/worldengine/datasource.ts";
 import { canMove, getNeighbor, move } from "./lib/worldengine/navigation.ts";
 import type { Direction, WorldState } from "./interfaces/WorldEngine.ts";
@@ -85,6 +87,7 @@ function handleMoveDirection(direction: Direction): void {
     return;
   }
 
+  const previousLocationId = currentWorldState.currentLocationId;
   const nextState = move(currentWorldState, direction);
   currentWorldState = nextState;
 
@@ -104,7 +107,7 @@ function handleMoveDirection(direction: Direction): void {
   renderPanel();
 
   if (nextState.currentLocationId) {
-    setCurrentWorldEngineLocationId(nextState.currentLocationId);
+    setCurrentWorldEngineLocationId(nextState.currentLocationId, previousLocationId);
   }
 }
 
@@ -350,6 +353,26 @@ export function openWorldEngineEditor(): void {
           await reloadWorldEngineData();
         }
         return ok;
+      },
+      onDeleteLocation: async (locationId: string) => {
+        const chatState = getWorldEngineChatState();
+        const activeLocationId = resolveActiveLocationId(chatState, worldState.currentLocationId);
+        const deletingActiveLocation = activeLocationId === locationId;
+        const fallbackCurrentLocationId = deletingActiveLocation
+          ? chatState.previousLocationId ?? null
+          : undefined;
+        const nextCurrentLocationId = await deleteWorldEngineLocation(
+          bookName,
+          locationId,
+          fallbackCurrentLocationId,
+        );
+        if (nextCurrentLocationId) {
+          if (deletingActiveLocation) {
+            setCurrentWorldEngineLocationId(nextCurrentLocationId, null);
+          }
+          await reloadWorldEngineData();
+        }
+        return nextCurrentLocationId;
       },
     }),
   );

@@ -9,6 +9,7 @@ import {
   buildUniqueLocationId,
   slugifyLocationId,
 } from "../../lib/worldengine/locationIds.ts";
+import { pruneWorldGraphForDeletedLocation } from "../../lib/worldengine/graphService.ts";
 
 export interface WorldEngineEditorPopupProps {
   locations: Record<WorldSlug, WorldEngineLocationDoc>;
@@ -16,6 +17,7 @@ export interface WorldEngineEditorPopupProps {
   currentLocationId?: WorldSlug | null;
   onSaveLocation: (doc: WorldEngineLocationDoc) => Promise<boolean>;
   onSaveGraph: (graph: WorldGraphDoc) => Promise<boolean>;
+  onDeleteLocation: (locationId: WorldSlug) => Promise<WorldSlug | null>;
   onClose?: () => void;
 }
 
@@ -121,6 +123,7 @@ const WorldEngineEditorPopup: React.FC<WorldEngineEditorPopupProps> = ({
   currentLocationId,
   onSaveLocation,
   onSaveGraph,
+  onDeleteLocation,
   onClose,
 }) => {
   const [localLocations, setLocalLocations] = useState<Record<WorldSlug, WorldEngineLocationDoc>>(locations);
@@ -204,7 +207,9 @@ const WorldEngineEditorPopup: React.FC<WorldEngineEditorPopupProps> = ({
       return;
     }
 
-    const nextLocationId = currentLocationId ?? Object.keys(localLocations)[0] ?? null;
+    const nextLocationId = currentLocationId && localLocations[currentLocationId]
+      ? currentLocationId
+      : Object.keys(localLocations)[0] ?? null;
     selectLocation(nextLocationId);
   }, [currentLocationId, isNewLocation, localLocations, selectLocation]);
 
@@ -356,6 +361,68 @@ const WorldEngineEditorPopup: React.FC<WorldEngineEditorPopupProps> = ({
     onSaveLocation,
     syncArrayFieldInputs,
     tagsInput,
+  ]);
+
+  const handleDelete = useCallback(async (): Promise<boolean> => {
+    if (!selectedLocationId || isNewLocation) {
+      setSaveStatus("Select an existing location to delete.");
+      return false;
+    }
+
+    if (isStart) {
+      setSaveStatus("The start location cannot be deleted.");
+      return false;
+    }
+
+    const locationTitle = localLocations[selectedLocationId]?.title || selectedLocationId;
+    const confirmed = globalThis.confirm(
+      `Delete '${locationTitle}'? This will remove the location and its graph links.`,
+    );
+
+    if (!confirmed) {
+      return false;
+    }
+
+    setIsSaving(true);
+    setSaveStatus("Deleting...");
+
+    const nextLocationId = await onDeleteLocation(selectedLocationId);
+    if (!nextLocationId) {
+      setIsSaving(false);
+      setSaveStatus("Failed to delete location.");
+      return false;
+    }
+
+    const updatedLocations = { ...localLocations };
+    delete updatedLocations[selectedLocationId];
+
+    const updatedGraph = localGraph
+      ? pruneWorldGraphForDeletedLocation(localGraph, selectedLocationId, nextLocationId)
+      : null;
+
+    const fallbackLocationId = nextLocationId;
+    const fallbackLocation = fallbackLocationId ? updatedLocations[fallbackLocationId] : undefined;
+
+    setLocalLocations(updatedLocations);
+    setLocalGraph(updatedGraph);
+    setIsNewLocation(false);
+    setSelectedLocationId(fallbackLocationId);
+    setEditedLocation(fallbackLocation ? { ...fallbackLocation } : makeEmptyLocation(""));
+    syncArrayFieldInputs(fallbackLocation ?? makeEmptyLocation(""));
+    setGraphConnections(getLocationConnections(updatedGraph, fallbackLocationId));
+    setIsStart(updatedGraph?.start === fallbackLocationId);
+
+    setIsSaving(false);
+    setSaveStatus("Deleted.");
+    return true;
+  }, [
+    isNewLocation,
+    isStart,
+    localGraph,
+    localLocations,
+    onDeleteLocation,
+    selectedLocationId,
+    syncArrayFieldInputs,
   ]);
 
   const connectionExists = useCallback((id: string) => Boolean(id && localLocations[id]), [localLocations]);
@@ -556,6 +623,14 @@ const WorldEngineEditorPopup: React.FC<WorldEngineEditorPopupProps> = ({
 
       <div className="worldengine-editor__actions">
         {saveStatus && <span className="worldengine-editor__status">{saveStatus}</span>}
+        <button
+          type="button"
+          className="worldengine-button worldengine-button--small"
+          onClick={() => void handleDelete()}
+          disabled={isSaving || !selectedLocationId || isNewLocation || isStart}
+        >
+          Delete
+        </button>
         <button
           type="button"
           className="worldengine-button"

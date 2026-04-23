@@ -4,7 +4,7 @@ This repository is a Deno-based SillyTavern extension workspace. Keep changes fo
 
 ## Working Rules
 
-- Use `task lint`, `task test`, `task build`, and `task push` from [Taskfile.yml](/i:/AIDATA/SillyTavern-Extensions/ST-WorldEngine/Taskfile.yml:1) for normal project workflow.
+- Use `task lint -y`, `task test -y`, `task build -y`, and `task push -y` from [Taskfile.yml](/i:/AIDATA/SillyTavern-Extensions/ST-WorldEngine/Taskfile.yml:1) for normal project workflow.
 - Prefer `task ...` over ad hoc build/check/push commands.
 - When runtime verification is needed, `task push` first so the running SillyTavern instance sees the latest extension files.
 - After pushing, use the Playwright skill to verify behavior in the running SillyTavern instance.

@@ -17,10 +17,11 @@ import {
   extractWorldEngineBlock,
 } from "../worldengine/blockParser.ts";
 import { decodeWorldEngineDoc } from "../worldengine/yamlCodec.ts";
+import { pruneWorldGraphForDeletedLocation } from "../worldengine/graphService.ts";
 import { validateWorldEngineDoc } from "../worldengine/validation.ts";
 import {
-  getCurrentWorldEngineLocationId,
   getSelectedWorldEngineBookName,
+  getWorldEngineChatState,
 } from "./worldEngineChatMetadata.ts";
 
 export interface WorldEngineDatasourceResult {
@@ -30,8 +31,14 @@ export interface WorldEngineDatasourceResult {
 }
 
 function applyChatCurrentLocationId(loadResult: LoadWorldStateResult): LoadWorldStateResult {
-  const chatCurrentLocationId = getCurrentWorldEngineLocationId();
-  if (!chatCurrentLocationId || !loadResult.worldState.locationsById[chatCurrentLocationId]) {
+  const chatState = getWorldEngineChatState();
+  const preferredLocationId = chatState.currentLocationId && loadResult.worldState.locationsById[chatState.currentLocationId]
+    ? chatState.currentLocationId
+    : chatState.previousLocationId && loadResult.worldState.locationsById[chatState.previousLocationId]
+    ? chatState.previousLocationId
+    : undefined;
+
+  if (!preferredLocationId) {
     return loadResult;
   }
 
@@ -39,7 +46,7 @@ function applyChatCurrentLocationId(loadResult: LoadWorldStateResult): LoadWorld
     ...loadResult,
     worldState: {
       ...loadResult.worldState,
-      currentLocationId: chatCurrentLocationId,
+      currentLocationId: preferredLocationId,
     },
   };
 }
@@ -352,4 +359,66 @@ export async function saveWorldEngineGraph(
   }
 
   return false;
+}
+
+export async function deleteWorldEngineLocation(
+  bookName: string,
+  locationId: string,
+  fallbackCurrentLocationId?: string | null,
+): Promise<string | null> {
+  const loadedBook = await loadWorldInfoBookByName(bookName);
+  if (!isPlainObject(loadedBook) || !isPlainObject(loadedBook.entries)) {
+    return null;
+  }
+
+  const editableBook = cloneWorldInfoBook(loadedBook);
+  if (!isPlainObject(editableBook) || !isPlainObject(editableBook.entries)) {
+    return null;
+  }
+
+  let deletedLocationEntry = false;
+  let nextCurrentLocationId: string | null = null;
+
+  for (const [entryKey, entry] of Object.entries(editableBook.entries)) {
+    if (!isPlainObject(entry)) {
+      continue;
+    }
+
+    const parsedEntry = getWorldEngineDocFromEntry(entry);
+    if (!parsedEntry) {
+      continue;
+    }
+
+    if (parsedEntry.doc.kind === "location" && parsedEntry.doc.id === locationId) {
+      delete editableBook.entries[entryKey];
+      deletedLocationEntry = true;
+      continue;
+    }
+
+    if (parsedEntry.doc.kind !== "graph") {
+      continue;
+    }
+
+    const prunedGraph = pruneWorldGraphForDeletedLocation(
+      parsedEntry.doc,
+      locationId,
+      fallbackCurrentLocationId ?? undefined,
+    );
+    if (!prunedGraph) {
+      return null;
+    }
+
+    nextCurrentLocationId = prunedGraph.currentLocationId ?? null;
+    entry.content = serializeWorldEngineBlock(
+      parsedEntry.block.prefixText,
+      encodeWorldEngineDoc(prunedGraph),
+    );
+  }
+
+  if (!deletedLocationEntry) {
+    return null;
+  }
+
+  const saved = await saveWorldInfoBookByName(bookName, editableBook);
+  return saved ? nextCurrentLocationId : null;
 }

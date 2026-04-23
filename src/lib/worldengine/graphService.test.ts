@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { buildWorldState } from "./graphService.ts";
+import { buildWorldState, pruneWorldGraphForDeletedLocation } from "./graphService.ts";
 
 const townSquare = {
   source: {
@@ -152,4 +152,83 @@ Deno.test("buildWorldState warns when multiple graph documents are present", () 
 
   const result = buildWorldState([townSquare, graphEntry, secondGraphEntry]);
   assertEquals(result.worldState.warnings.some((warning) => warning.code === "multiple-graphs"), true);
+});
+
+Deno.test("pruneWorldGraphForDeletedLocation removes the node and prunes links", () => {
+  const graph = {
+    kind: "graph" as const,
+    id: "world-graph" as const,
+    title: "Town",
+    start: "town-square",
+    currentLocationId: "north-gate",
+    nodes: {
+      "town-square": {
+        id: "town-square",
+        kind: "location" as const,
+        connections: {
+          north: "north-gate",
+        },
+      },
+      "north-gate": {
+        id: "north-gate",
+        kind: "location" as const,
+        connections: {
+          south: "town-square",
+        },
+      },
+    },
+  };
+
+  const pruned = pruneWorldGraphForDeletedLocation(graph, "north-gate");
+
+  assertEquals(pruned?.currentLocationId, "town-square");
+  assertEquals(Object.keys(pruned?.nodes ?? {}), ["town-square"]);
+  assertEquals(pruned?.nodes["town-square"].connections.north, null);
+});
+
+Deno.test("pruneWorldGraphForDeletedLocation blocks deleting the start node", () => {
+  const graph = {
+    kind: "graph" as const,
+    id: "world-graph" as const,
+    title: "Town",
+    start: "town-square",
+    nodes: {
+      "town-square": {
+        id: "town-square",
+        kind: "location" as const,
+        connections: {},
+      },
+    },
+  };
+
+  const pruned = pruneWorldGraphForDeletedLocation(graph, "town-square");
+
+  assertEquals(pruned, null);
+});
+
+Deno.test("pruneWorldGraphForDeletedLocation ignores a missing fallback location", () => {
+  const graph = {
+    kind: "graph" as const,
+    id: "world-graph" as const,
+    title: "Town",
+    start: "town-square",
+    currentLocationId: "north-gate",
+    nodes: {
+      "town-square": {
+        id: "town-square",
+        kind: "location" as const,
+        connections: {},
+      },
+      "north-gate": {
+        id: "north-gate",
+        kind: "location" as const,
+        connections: {},
+      },
+    },
+  };
+
+  const pruned = pruneWorldGraphForDeletedLocation(graph, "north-gate", "old-room");
+
+  assertEquals(pruned?.currentLocationId, "town-square");
+  assertEquals(Object.keys(pruned?.nodes ?? {}), ["town-square"]);
 });

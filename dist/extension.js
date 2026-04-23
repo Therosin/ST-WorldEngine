@@ -5875,6 +5875,134 @@ function buildUniqueLocationId(preferredId, existingIds, currentId) {
   return nextId;
 }
 
+// src/lib/worldengine/graphService.ts
+function createWarning(code, message, docId) {
+  return { code, message, docId };
+}
+function buildWorldState(entries, initialWarnings = []) {
+  const warnings = [...initialWarnings];
+  const locationsById = {};
+  const graphDocs = [];
+  for (const entry of entries) {
+    if (entry.doc.kind === "graph") {
+      graphDocs.push(entry.doc);
+      continue;
+    }
+    if (entry.doc.kind !== "location") {
+      continue;
+    }
+    if (locationsById[entry.doc.id]) {
+      warnings.push(
+        createWarning(
+          "duplicate-id",
+          `Duplicate WorldEngine document id '${entry.doc.id}' was skipped.`,
+          entry.doc.id
+        )
+      );
+      continue;
+    }
+    locationsById[entry.doc.id] = entry.doc;
+  }
+  let graph;
+  if (graphDocs.length === 0) {
+    warnings.push(createWarning("missing-graph", "No valid WorldEngine graph document was found."));
+  } else if (graphDocs.length > 1) {
+    warnings.push(
+      createWarning(
+        "multiple-graphs",
+        `Multiple WorldEngine graph documents were found (${graphDocs.length}).`,
+        "world-graph"
+      )
+    );
+  } else {
+    graph = graphDocs[0];
+  }
+  let currentLocationId;
+  if (graph) {
+    const nodeIds = Object.keys(graph.nodes);
+    for (const nodeId of nodeIds) {
+      if (!locationsById[nodeId]) {
+        warnings.push(
+          createWarning(
+            "missing-location",
+            `Graph node '${nodeId}' does not have a matching location document.`,
+            nodeId
+          )
+        );
+      }
+      for (const [direction, targetId] of Object.entries(graph.nodes[nodeId].connections)) {
+        if (!targetId) {
+          continue;
+        }
+        if (!locationsById[targetId]) {
+          warnings.push(
+            createWarning(
+              "missing-location",
+              `Graph node '${nodeId}' points ${direction} to missing location '${targetId}'.`,
+              nodeId
+            )
+          );
+        }
+      }
+    }
+    if (!locationsById[graph.start]) {
+      warnings.push(
+        createWarning(
+          "invalid-graph",
+          `Graph start location '${graph.start}' does not exist.`,
+          graph.start
+        )
+      );
+    } else if (graph.currentLocationId && locationsById[graph.currentLocationId]) {
+      currentLocationId = graph.currentLocationId;
+    } else {
+      if (graph.currentLocationId && !locationsById[graph.currentLocationId]) {
+        warnings.push(
+          createWarning(
+            "missing-location",
+            `Graph current location '${graph.currentLocationId}' does not exist; falling back to start.`,
+            graph.currentLocationId
+          )
+        );
+      }
+      currentLocationId = graph.start;
+    }
+  }
+  return {
+    worldState: {
+      locationsById,
+      graph,
+      currentLocationId,
+      warnings
+    }
+  };
+}
+function pruneWorldGraphForDeletedLocation(graph, deletedLocationId, fallbackCurrentLocationId) {
+  if (graph.start === deletedLocationId) {
+    return null;
+  }
+  const nextNodes = Object.fromEntries(
+    Object.entries(graph.nodes).filter(([nodeId]) => nodeId !== deletedLocationId).map(([nodeId, node]) => [
+      nodeId,
+      {
+        ...node,
+        connections: Object.fromEntries(
+          Object.entries(node.connections).map(([direction, targetId]) => [
+            direction,
+            targetId === deletedLocationId ? null : targetId
+          ])
+        )
+      }
+    ])
+  );
+  const nextCurrentLocationId = fallbackCurrentLocationId && nextNodes[fallbackCurrentLocationId] ? fallbackCurrentLocationId : graph.start;
+  return {
+    ...graph,
+    currentLocationId: graph.currentLocationId === deletedLocationId ? nextCurrentLocationId : graph.currentLocationId,
+    nodes: nextNodes
+  };
+}
+
 // src/components/authoring/WorldEngineEditorPopup.tsx
 var ALL_DIRECTIONS = ["north", "east", "south", "west"];
 var OPPOSITE_DIRECTION = {
@@ -5953,6 +6081,7 @@ var WorldEngineEditorPopup = ({
   currentLocationId,
   onSaveLocation,
   onSaveGraph,
+  onDeleteLocation,
   onClose
 }) => {
   const [localLocations, setLocalLocations] = Me(locations);
@@ -6018,7 +6147,7 @@ var WorldEngineEditorPopup = ({
     if (isNewLocation) {
       return;
     }
-    const nextLocationId = currentLocationId ?? Object.keys(localLocations)[0] ?? null;
+    const nextLocationId = currentLocationId && localLocations[currentLocationId] ? currentLocationId : Object.keys(localLocations)[0] ?? null;
     selectLocation(nextLocationId);
   }, [currentLocationId, isNewLocation, localLocations, selectLocation]);
   const createNewLocation = Ie(() => {
@@ -6148,6 +6277,55 @@ var WorldEngineEditorPopup = ({
     syncArrayFieldInputs,
     tagsInput
   ]);
+  const handleDelete = Ie(async () => {
+    if (!selectedLocationId || isNewLocation) {
+      setSaveStatus("Select an existing location to delete.");
+      return false;
+    }
+    if (isStart) {
+      setSaveStatus("The start location cannot be deleted.");
+      return false;
+    }
+    const locationTitle = localLocations[selectedLocationId]?.title || selectedLocationId;
+    const confirmed = globalThis.confirm(
+      `Delete '${locationTitle}'? This will remove the location and its graph links.`
+    );
+    if (!confirmed) {
+      return false;
+    }
+    setIsSaving(true);
+    setSaveStatus("Deleting...");
+    const nextLocationId = await onDeleteLocation(selectedLocationId);
+    if (!nextLocationId) {
+      setIsSaving(false);
+      setSaveStatus("Failed to delete location.");
+      return false;
+    }
+    const updatedLocations = { ...localLocations };
+    delete updatedLocations[selectedLocationId];
+    const updatedGraph = localGraph ? pruneWorldGraphForDeletedLocation(localGraph, selectedLocationId, nextLocationId) : null;
+    const fallbackLocationId = nextLocationId;
+    const fallbackLocation = fallbackLocationId ? updatedLocations[fallbackLocationId] : void 0;
+    setLocalLocations(updatedLocations);
+    setLocalGraph(updatedGraph);
+    setIsNewLocation(false);
+    setSelectedLocationId(fallbackLocationId);
+    setEditedLocation(fallbackLocation ? { ...fallbackLocation } : makeEmptyLocation(""));
+    syncArrayFieldInputs(fallbackLocation ?? makeEmptyLocation(""));
+    setGraphConnections(getLocationConnections(updatedGraph, fallbackLocationId));
+    setIsStart(updatedGraph?.start === fallbackLocationId);
+    setIsSaving(false);
+    setSaveStatus("Deleted.");
+    return true;
+  }, [
+    isNewLocation,
+    isStart,
+    localGraph,
+    localLocations,
+    onDeleteLocation,
+    selectedLocationId,
+    syncArrayFieldInputs
+  ]);
   const connectionExists = Ie((id) => Boolean(id && localLocations[id]), [localLocations]);
   return /* @__PURE__ */ We.createElement("div", { className: "worldengine-editor" }, /* @__PURE__ */ We.createElement("div", { className: "worldengine-editor__header" }, /* @__PURE__ */ We.createElement("strong", null, "WorldEngine Editor"), onClose && /* @__PURE__ */ We.createElement(
     "button",
@@ -6251,6 +6429,15 @@ var WorldEngineEditorPopup = ({
     "button",
     {
       type: "button",
+      className: "worldengine-button worldengine-button--small",
+      onClick: () => void handleDelete(),
+      disabled: isSaving || !selectedLocationId || isNewLocation || isStart
+    },
+    "Delete"
+  ), /* @__PURE__ */ We.createElement(
+    "button",
+    {
+      type: "button",
       className: "worldengine-button",
       onClick: () => void handleSave(),
       disabled: isSaving || !selectedLocationId && !isNewLocation
@@ -6296,10 +6483,12 @@ function getWorldEngineChatState() {
   }
   const datasourceName = typeof scopedValue.datasourceName === "string" && scopedValue.datasourceName.trim() ? scopedValue.datasourceName.trim() : typeof legacyDatasourceName === "string" && legacyDatasourceName.trim() ? legacyDatasourceName.trim() : void 0;
   const currentLocationId = typeof scopedValue.currentLocationId === "string" && scopedValue.currentLocationId.trim() ? scopedValue.currentLocationId.trim() : void 0;
+  const previousLocationId = typeof scopedValue.previousLocationId === "string" && scopedValue.previousLocationId.trim() ? scopedValue.previousLocationId.trim() : void 0;
   return {
     version: 1,
     datasourceName,
-    currentLocationId
+    currentLocationId,
+    previousLocationId
   };
 }
 function setWorldEngineChatState(nextState) {
@@ -6310,7 +6499,8 @@ function setWorldEngineChatState(nextState) {
     [WORLDENGINE_CHAT_METADATA_KEY]: {
       version: 1,
       datasourceName: nextState.datasourceName,
-      currentLocationId: nextState.currentLocationId
+      currentLocationId: nextState.currentLocationId,
+      previousLocationId: nextState.previousLocationId
     }
   });
   saveChatMetadata();
@@ -6324,17 +6514,16 @@ function setSelectedWorldEngineBookName(name) {
   setWorldEngineChatState({
     ...currentState,
     datasourceName: trimmedName,
-    currentLocationId: currentState.datasourceName === trimmedName ? currentState.currentLocationId : void 0
+    currentLocationId: currentState.datasourceName === trimmedName ? currentState.currentLocationId : void 0,
+    previousLocationId: currentState.datasourceName === trimmedName ? currentState.previousLocationId : void 0
   });
 }
-function getCurrentWorldEngineLocationId() {
-  return getWorldEngineChatState().currentLocationId ?? null;
-}
-function setCurrentWorldEngineLocationId(currentLocationId) {
+function setCurrentWorldEngineLocationId(currentLocationId, previousLocationId) {
   const currentState = getWorldEngineChatState();
   setWorldEngineChatState({
     ...currentState,
-    currentLocationId
+    currentLocationId,
+    previousLocationId: previousLocationId === void 0 ? currentState.currentLocationId : previousLocationId ?? void 0
   });
 }
 
@@ -6394,109 +6583,6 @@ function serializeWorldEngineBlock(prefixText, yamlText) {
 ${yamlText.trim()}
 </WorldEngine>
 `;
-}
-
-// src/lib/worldengine/graphService.ts
-function createWarning(code, message, docId) {
-  return { code, message, docId };
-}
-function buildWorldState(entries, initialWarnings = []) {
-  const warnings = [...initialWarnings];
-  const locationsById = {};
-  const graphDocs = [];
-  for (const entry of entries) {
-    if (entry.doc.kind === "graph") {
-      graphDocs.push(entry.doc);
-      continue;
-    }
-    if (entry.doc.kind !== "location") {
-      continue;
-    }
-    if (locationsById[entry.doc.id]) {
-      warnings.push(
-        createWarning(
-          "duplicate-id",
-          `Duplicate WorldEngine document id '${entry.doc.id}' was skipped.`,
-          entry.doc.id
-        )
-      );
-      continue;
-    }
-    locationsById[entry.doc.id] = entry.doc;
-  }
-  let graph;
-  if (graphDocs.length === 0) {
-    warnings.push(createWarning("missing-graph", "No valid WorldEngine graph document was found."));
-  } else if (graphDocs.length > 1) {
-    warnings.push(
-      createWarning(
-        "multiple-graphs",
-        `Multiple WorldEngine graph documents were found (${graphDocs.length}).`,
-        "world-graph"
-      )
-    );
-  } else {
-    graph = graphDocs[0];
-  }
-  let currentLocationId;
-  if (graph) {
-    const nodeIds = Object.keys(graph.nodes);
-    for (const nodeId of nodeIds) {
-      if (!locationsById[nodeId]) {
-        warnings.push(
-          createWarning(
-            "missing-location",
-            `Graph node '${nodeId}' does not have a matching location document.`,
-            nodeId
-          )
-        );
-      }
-      for (const [direction, targetId] of Object.entries(graph.nodes[nodeId].connections)) {
-        if (!targetId) {
-          continue;
-        }
-        if (!locationsById[targetId]) {
-          warnings.push(
-            createWarning(
-              "missing-location",
-              `Graph node '${nodeId}' points ${direction} to missing location '${targetId}'.`,
-              nodeId
-            )
-          );
-        }
-      }
-    }
-    if (!locationsById[graph.start]) {
-      warnings.push(
-        createWarning(
-          "invalid-graph",
-          `Graph start location '${graph.start}' does not exist.`,
-          graph.start
-        )
-      );
-    } else if (graph.currentLocationId && locationsById[graph.currentLocationId]) {
-      currentLocationId = graph.currentLocationId;
-    } else {
-      if (graph.currentLocationId && !locationsById[graph.currentLocationId]) {
-        warnings.push(
-          createWarning(
-            "missing-location",
-            `Graph current location '${graph.currentLocationId}' does not exist; falling back to start.`,
-            graph.currentLocationId
-          )
-        );
-      }
-      currentLocationId = graph.start;
-    }
-  }
-  return {
-    worldState: {
-      locationsById,
-      graph,
-      currentLocationId,
-      warnings
-    }
-  };
 }
 
 // src/lib/worldengine/validation.ts
@@ -9432,15 +9518,16 @@ function hasWorldEngineGraphDocument(entries) {
 
 // src/lib/sillytavern/worldEngineDatasource.ts
 function applyChatCurrentLocationId(loadResult) {
-  const chatCurrentLocationId = getCurrentWorldEngineLocationId();
-  if (!chatCurrentLocationId || !loadResult.worldState.locationsById[chatCurrentLocationId]) {
+  const chatState = getWorldEngineChatState();
+  const preferredLocationId = chatState.currentLocationId && loadResult.worldState.locationsById[chatState.currentLocationId] ? chatState.currentLocationId : chatState.previousLocationId && loadResult.worldState.locationsById[chatState.previousLocationId] ? chatState.previousLocationId : void 0;
+  if (!preferredLocationId) {
     return loadResult;
   }
   return {
     ...loadResult,
     worldState: {
       ...loadResult.worldState,
-      currentLocationId: chatCurrentLocationId
+      currentLocationId: preferredLocationId
     }
   };
 }
@@ -9692,6 +9779,67 @@ async function saveWorldEngineGraph(bookName, graphDoc) {
   }
   return false;
 }
+async function deleteWorldEngineLocation(bookName, locationId, fallbackCurrentLocationId) {
+  const loadedBook = await loadWorldInfoBookByName(bookName);
+  if (!isPlainObject5(loadedBook) || !isPlainObject5(loadedBook.entries)) {
+    return null;
+  }
+  const editableBook = cloneWorldInfoBook(loadedBook);
+  if (!isPlainObject5(editableBook) || !isPlainObject5(editableBook.entries)) {
+    return null;
+  }
+  let deletedLocationEntry = false;
+  let nextCurrentLocationId = null;
+  for (const [entryKey, entry] of Object.entries(editableBook.entries)) {
+    if (!isPlainObject5(entry)) {
+      continue;
+    }
+    const parsedEntry = getWorldEngineDocFromEntry(entry);
+    if (!parsedEntry) {
+      continue;
+    }
+    if (parsedEntry.doc.kind === "location" && parsedEntry.doc.id === locationId) {
+      delete editableBook.entries[entryKey];
+      deletedLocationEntry = true;
+      continue;
+    }
+    if (parsedEntry.doc.kind !== "graph") {
+      continue;
+    }
+    const prunedGraph = pruneWorldGraphForDeletedLocation(
+      parsedEntry.doc,
+      locationId,
+      fallbackCurrentLocationId ?? void 0
+    );
+    if (!prunedGraph) {
+      return null;
+    }
+    nextCurrentLocationId = prunedGraph.currentLocationId ?? null;
+    entry.content = serializeWorldEngineBlock(
+      parsedEntry.block.prefixText,
+      encodeWorldEngineDoc(prunedGraph)
+    );
+  }
+  if (!deletedLocationEntry) {
+    return null;
+  }
+  const saved = await saveWorldInfoBookByName(bookName, editableBook);
+  return saved ? nextCurrentLocationId : null;
+}
+
+// src/lib/worldengine/locationHistory.ts
+function resolveActiveLocationId(chatState, loadedCurrentLocationId) {
+  if (loadedCurrentLocationId) {
+    return loadedCurrentLocationId;
+  }
+  if (chatState.currentLocationId) {
+    return chatState.currentLocationId;
+  }
+  if (chatState.previousLocationId) {
+    return chatState.previousLocationId;
+  }
+  return void 0;
+}
 
 // src/lib/worldengine/navigation.ts
 function getCurrentNode(state) {
@@ -9777,6 +9925,7 @@ function handleMoveDirection(direction) {
   if (!canMove(currentWorldState, direction)) {
     return;
   }
+  const previousLocationId = currentWorldState.currentLocationId;
   const nextState = move(currentWorldState, direction);
   currentWorldState = nextState;
   const currentLocation = nextState.currentLocationId ? nextState.locationsById[nextState.currentLocationId] : void 0;
@@ -9789,7 +9938,7 @@ function handleMoveDirection(direction) {
   });
   renderPanel();
   if (nextState.currentLocationId) {
-    setCurrentWorldEngineLocationId(nextState.currentLocationId);
+    setCurrentWorldEngineLocationId(nextState.currentLocationId, previousLocationId);
   }
 }
 function getContext4() {
@@ -9988,6 +10137,24 @@ function openWorldEngineEditor() {
           await reloadWorldEngineData();
         }
         return ok;
+      },
+      onDeleteLocation: async (locationId) => {
+        const chatState = getWorldEngineChatState();
+        const activeLocationId = resolveActiveLocationId(chatState, worldState.currentLocationId);
+        const deletingActiveLocation = activeLocationId === locationId;
+        const fallbackCurrentLocationId = deletingActiveLocation ? chatState.previousLocationId ?? null : void 0;
+        const nextCurrentLocationId = await deleteWorldEngineLocation(
+          bookName,
+          locationId,
+          fallbackCurrentLocationId
+        );
+        if (nextCurrentLocationId) {
+          if (deletingActiveLocation) {
+            setCurrentWorldEngineLocationId(nextCurrentLocationId, null);
+          }
+          await reloadWorldEngineData();
+        }
+        return nextCurrentLocationId;
       }
     })
   );
