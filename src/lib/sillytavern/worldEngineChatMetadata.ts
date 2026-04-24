@@ -69,13 +69,24 @@ export function setWorldEngineChatState(nextState: WorldEngineChatState): void {
     return;
   }
 
+  const currentState = getWorldEngineChatState();
+  const normalizedNextState: WorldEngineChatState = {
+    version: 1,
+    datasourceName: nextState.datasourceName,
+    currentLocationId: nextState.currentLocationId,
+    previousLocationId: nextState.previousLocationId,
+  };
+
+  if (
+    currentState.datasourceName === normalizedNextState.datasourceName &&
+    currentState.currentLocationId === normalizedNextState.currentLocationId &&
+    currentState.previousLocationId === normalizedNextState.previousLocationId
+  ) {
+    return;
+  }
+
   getContext().updateChatMetadata?.({
-    [WORLDENGINE_CHAT_METADATA_KEY]: {
-      version: 1,
-      datasourceName: nextState.datasourceName,
-      currentLocationId: nextState.currentLocationId,
-      previousLocationId: nextState.previousLocationId,
-    },
+    [WORLDENGINE_CHAT_METADATA_KEY]: normalizedNextState,
   });
   saveChatMetadata();
 }

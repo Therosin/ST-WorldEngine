@@ -30,6 +30,7 @@ import { resolveActiveLocationId } from "./lib/worldengine/locationHistory.ts";
 import { isValidWorldEngineDatasourceName } from "./lib/worldengine/datasource.ts";
 import { canMove, getNeighbor, move } from "./lib/worldengine/navigation.ts";
 import { generateLocationProposal } from "./lib/worldengine/generationService.ts";
+import { buildContextInjectionPrompt } from "./lib/worldengine/generationPrompt.ts";
 import type { Direction, WorldState } from "./interfaces/WorldEngine.ts";
 
 const MENU_ENTRY_ID = "option_worldengine_viewer";
@@ -40,6 +41,10 @@ const POPOUT_HEADER_ID = "worldenginePopoutHeader";
 const POPOUT_CLOSE_ID = "worldenginePopoutClose";
 const SETTINGS_ID = "worldengine-settings-root";
 const SETTINGS_MOUNT_SELECTOR = "#extensions_settings";
+const CONTEXT_EXTENSION_PROMPT_KEY = "worldengine-current-location";
+const EXTENSION_PROMPT_TYPE_IN_CHAT = 1;
+const EXTENSION_PROMPT_ROLE_SYSTEM = 0;
+const CHAT_RELOAD_DEBOUNCE_MS = 50;
 
 let panelRoot: Root | null = null;
 let settingsRoot: Root | null = null;
@@ -48,9 +53,17 @@ let chatEventBindingsInitialized = false;
 let activeLoadToken = 0;
 let currentWorldState: WorldState | null = null;
 let isGenerationInFlight = false;
+let activeContextPromptToken = 0;
+let scheduledChatReloadHandle: number | null = null;
+let isSillyTavernReady = false;
+let lastAppliedContextPrompt = {
+  chatId: undefined as string | undefined,
+  prompt: "",
+};
 let panelViewModel: WorldEnginePanelProps = {
   enabled: true,
   runtimeStatus: "no-datasource",
+  contextInjectionActive: false,
 };
 
 const ALL_DIRECTIONS: Direction[] = ["north", "east", "south", "west"];
@@ -261,15 +274,110 @@ async function handleMoveDirection(direction: Direction): Promise<void> {
     availableDirections: getAvailableDirections(nextState),
     neighborNames: getNeighborNames(nextState),
   });
-  renderPanel();
 
   if (nextState.currentLocationId) {
     setCurrentWorldEngineLocationId(nextState.currentLocationId, previousLocationId);
   }
+
+  updateCurrentLocationContextPrompt(nextState);
+  renderPanel();
 }
 
 function getContext(): SillyTavernContext {
   return SillyTavern.getContext();
+}
+
+function applyCurrentLocationContextPrompt(prompt: string, expectedChatId?: string): void {
+  const currentChatId = getContext().getCurrentChatId?.() || undefined;
+  if (expectedChatId !== currentChatId) {
+    return;
+  }
+
+  if (
+    lastAppliedContextPrompt.chatId === currentChatId &&
+    lastAppliedContextPrompt.prompt === prompt
+  ) {
+    updatePanelViewModel({ contextInjectionActive: Boolean(prompt) });
+    return;
+  }
+
+  getContext().setExtensionPrompt(
+    CONTEXT_EXTENSION_PROMPT_KEY,
+    prompt,
+    EXTENSION_PROMPT_TYPE_IN_CHAT,
+    0,
+    false,
+    EXTENSION_PROMPT_ROLE_SYSTEM,
+  );
+  lastAppliedContextPrompt = {
+    chatId: currentChatId,
+    prompt,
+  };
+  updatePanelViewModel({ contextInjectionActive: Boolean(prompt) });
+}
+
+function scheduleCurrentLocationContextPrompt(prompt: string): void {
+  const expectedChatId = getContext().getCurrentChatId?.() || undefined;
+  const promptToken = ++activeContextPromptToken;
+
+  globalThis.setTimeout(() => {
+    if (promptToken !== activeContextPromptToken) {
+      return;
+    }
+
+    applyCurrentLocationContextPrompt(prompt, expectedChatId);
+  }, 0);
+}
+
+function clearCurrentLocationContextPrompt(): void {
+  if (!isSillyTavernReady) {
+    activeContextPromptToken++;
+    updatePanelViewModel({ contextInjectionActive: false });
+    return;
+  }
+  scheduleCurrentLocationContextPrompt("");
+}
+
+function updateCurrentLocationContextPrompt(state: WorldState | null): void {
+  if (!isSillyTavernReady) {
+    updatePanelViewModel({ contextInjectionActive: false });
+    return;
+  }
+
+  const settings = getWorldEngineSettings();
+  if (!settings.enabled || !hasActiveChatContext() || !state?.currentLocationId) {
+    clearCurrentLocationContextPrompt();
+    return;
+  }
+
+  const chatState = getWorldEngineChatState();
+  const prompt = buildContextInjectionPrompt(
+    state,
+    chatState.previousLocationId,
+    settings.contextInjectionPromptTemplate,
+  );
+
+  scheduleCurrentLocationContextPrompt(prompt);
+}
+
+function scheduleReloadForChatContext(): void {
+  if (!isSillyTavernReady) {
+    return;
+  }
+
+  if (scheduledChatReloadHandle !== null) {
+    globalThis.clearTimeout(scheduledChatReloadHandle);
+  }
+
+  scheduledChatReloadHandle = globalThis.setTimeout(() => {
+    scheduledChatReloadHandle = null;
+
+    if (getWorldEngineSettings().enabled) {
+      void reloadWorldEngineData();
+    } else {
+      clearCurrentLocationContextPrompt();
+    }
+  }, CHAT_RELOAD_DEBOUNCE_MS);
 }
 
 async function getAvailableWorldEngineBookNames(): Promise<string[]> {
@@ -731,8 +839,10 @@ async function applyLoadedDatasourceState(): Promise<void> {
 
   if (!selectedBookName) {
     currentWorldState = null;
+    clearCurrentLocationContextPrompt();
     updatePanelViewModel({
       runtimeStatus: "no-datasource",
+      contextInjectionActive: false,
       selectedDatasourceName: undefined,
       currentLocationTitle: undefined,
       currentLocationDescription: undefined,
@@ -748,6 +858,7 @@ async function applyLoadedDatasourceState(): Promise<void> {
   currentWorldState = null;
   updatePanelViewModel({
     runtimeStatus: "loading",
+    contextInjectionActive: false,
     selectedDatasourceName: selectedBookName,
     currentLocationTitle: undefined,
     currentLocationDescription: undefined,
@@ -765,10 +876,12 @@ async function applyLoadedDatasourceState(): Promise<void> {
 
   if (!datasourceResult.loadResult) {
     currentWorldState = null;
+    clearCurrentLocationContextPrompt();
     updatePanelViewModel({
       runtimeStatus: datasourceResult.selectedBookName
         ? "invalid-datasource"
         : "no-datasource",
+      contextInjectionActive: false,
       selectedDatasourceName: datasourceResult.selectedBookName ?? undefined,
       currentLocationTitle: undefined,
       currentLocationDescription: undefined,
@@ -783,6 +896,7 @@ async function applyLoadedDatasourceState(): Promise<void> {
 
   const worldState = datasourceResult.loadResult.worldState;
   currentWorldState = worldState;
+  updateCurrentLocationContextPrompt(worldState);
   const currentLocation = worldState.currentLocationId
     ? worldState.locationsById[worldState.currentLocationId]
     : undefined;
@@ -807,6 +921,7 @@ function syncWorldEngineRuntime(): void {
 
   if (!settings.enabled) {
     currentWorldState = null;
+    clearCurrentLocationContextPrompt();
     removeMenuEntry();
     setPopoutVisible(false);
     panelRoot?.unmount();
@@ -814,6 +929,7 @@ function syncWorldEngineRuntime(): void {
     destroyPopout();
     updatePanelViewModel({
       runtimeStatus: "disabled",
+      contextInjectionActive: false,
       selectedDatasourceName: undefined,
       currentLocationTitle: undefined,
       currentLocationDescription: undefined,
@@ -840,7 +956,7 @@ function syncWorldEngineRuntime(): void {
 }
 
 export async function reloadWorldEngineData(): Promise<void> {
-  if (!getWorldEngineSettings().enabled) {
+  if (!isSillyTavernReady || !getWorldEngineSettings().enabled) {
     return;
   }
 
@@ -973,6 +1089,10 @@ export function setupWorldEnginePanel(): void {
 
   if (!panelSettingsUnsubscribe) {
     panelSettingsUnsubscribe = subscribeWorldEngineSettings(() => {
+      if (!isSillyTavernReady) {
+        return;
+      }
+
       syncWorldEngineRuntime();
       if (getWorldEngineSettings().enabled) {
         void applyLoadedDatasourceState();
@@ -989,26 +1109,31 @@ export function setupWorldEnginePanel(): void {
       | Record<string, string>
       | undefined;
 
-    const reloadForChatContext = () => {
-      if (getWorldEngineSettings().enabled) {
-        void reloadWorldEngineData();
-      }
-    };
-
     if (eventSource?.on && eventTypes?.CHAT_CHANGED) {
-      eventSource.on(eventTypes.CHAT_CHANGED, reloadForChatContext);
+      eventSource.on(eventTypes.CHAT_CHANGED, scheduleReloadForChatContext);
     }
 
     if (eventSource?.on && eventTypes?.CHAT_LOADED) {
-      eventSource.on(eventTypes.CHAT_LOADED, reloadForChatContext);
+      eventSource.on(eventTypes.CHAT_LOADED, scheduleReloadForChatContext);
+    }
+
+    if (eventSource?.on && eventTypes?.APP_READY) {
+      eventSource.on(eventTypes.APP_READY, () => {
+        if (isSillyTavernReady) {
+          return;
+        }
+
+        isSillyTavernReady = true;
+        syncWorldEngineRuntime();
+        if (getWorldEngineSettings().enabled) {
+          void applyLoadedDatasourceState();
+        } else {
+          clearCurrentLocationContextPrompt();
+        }
+      });
     }
 
     chatEventBindingsInitialized = true;
-  }
-
-  syncWorldEngineRuntime();
-  if (getWorldEngineSettings().enabled) {
-    void applyLoadedDatasourceState();
   }
 }
 

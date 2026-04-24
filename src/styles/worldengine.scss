@@ -250,6 +250,26 @@
   resize: vertical;
 }
 
+.worldengine-settings__placeholders {
+  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.12));
+  border-radius: 0.35rem;
+  padding: 0.45rem 0.6rem;
+  background: var(--SmartThemeBlurTintColor, rgba(24, 28, 34, 0.35));
+}
+
+.worldengine-settings__placeholders-summary {
+  cursor: pointer;
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+.worldengine-settings__placeholders-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+
 .worldengine-editor {
   display: flex;
   flex-direction: column;

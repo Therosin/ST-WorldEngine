@@ -11,6 +11,28 @@ interface WorldEngineSettingsPanelState {
   settings: WorldEngineSettings;
 }
 
+const READABLE_PLACEHOLDERS = [
+  "{{world_context}}",
+  "{{current_location}}",
+  "{{previous_location}}",
+  "{{neighbors}}",
+  "{{requested_direction}}",
+  "{{arrival_direction}}",
+  "{{space_kind}}",
+  "{{previous_space_kind}}",
+  "{{invalid_directions}}",
+  "{{warnings}}",
+];
+
+const JSON_PLACEHOLDERS = [
+  "{{INPUT_JSON}}",
+  "{{input_json}}",
+  "{{current_location_json}}",
+  "{{previous_location_json}}",
+  "{{neighbors_json}}",
+  "{{output_schema_json}}",
+];
+
 class WorldEngineSettingsPanel extends React.Component<
   Record<string, never>,
   WorldEngineSettingsPanelState
@@ -67,7 +89,7 @@ class WorldEngineSettingsPanel extends React.Component<
                   {" "}
                   Enable WorldEngine
                   <span className="worldengine-settings__helper">
-                    Disables the mounted runtime viewer without removing stored configuration.
+                    Disables WorldEngine features.
                   </span>
                 </label>
 
@@ -82,14 +104,15 @@ class WorldEngineSettingsPanel extends React.Component<
                   {" "}
                   Enable Autogeneration
                   <span className="worldengine-settings__helper">
-                    Planned default behavior. Turn this off to show a manual Generate button in the runtime panel for early testing.
+                    Turn this on to allow WorldEngine to automatically generate new locations when moving in a direction that doesn't have a neighboring location.
+                    Note: this should only be enabled if your chosen model and prompt templates reliably generate valid locations, generated locations may not be sane or well connected. Use with caution and test your prompts and model outputs to ensure good results.
                   </span>
                 </label>
 
                 <label htmlFor="worldengine-generation-prompt">
                   <strong>Generation Prompt Template</strong>
                   <span className="worldengine-settings__helper">
-                    Template used by quiet prompt generation. Supports variables such as {"{{INPUT_JSON}}"}, {"{{world_context}}"}, and {"{{requested_direction}}"}.
+                    Prompt template used for location generation.
                   </span>
                 </label>
                 <textarea
@@ -103,7 +126,7 @@ class WorldEngineSettingsPanel extends React.Component<
                 <label htmlFor="worldengine-context-prompt">
                   <strong>Context Injection Prompt Template</strong>
                   <span className="worldengine-settings__helper">
-                    Prompt prefix injected ahead of the generation template. Supports the same variable replacement tokens.
+                    Current-location context prompt injected into active chat.
                   </span>
                 </label>
                 <textarea
@@ -116,6 +139,26 @@ class WorldEngineSettingsPanel extends React.Component<
                       event.target.value,
                     )}
                 />
+
+                <details className="worldengine-settings__placeholders">
+                  <summary className="worldengine-settings__placeholders-summary">
+                    Available Placeholders
+                  </summary>
+                  <div className="worldengine-settings__placeholders-content">
+                    <p className="worldengine-settings__helper">
+                      Readable placeholders:
+                    </p>
+                    <p className="worldengine-settings__helper">
+                      {READABLE_PLACEHOLDERS.join(", ")}
+                    </p>
+                    <p className="worldengine-settings__helper">
+                      JSON placeholders:
+                    </p>
+                    <p className="worldengine-settings__helper">
+                      {JSON_PLACEHOLDERS.join(", ")}
+                    </p>
+                  </div>
+                </details>
               </div>
             </div>
           )}

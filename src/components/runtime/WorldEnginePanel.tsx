@@ -16,6 +16,7 @@ export interface WorldEnginePanelProps {
   warnings?: string[];
   availableDirections?: Direction[];
   generatableDirections?: Direction[];
+  contextInjectionActive?: boolean;
   neighborNames?: Partial<Record<Direction, string>>;
   onMove?: (direction: Direction) => void;
   onEditWorld?: () => void;
@@ -56,6 +57,7 @@ const WorldEnginePanel: React.FC<WorldEnginePanelProps> = ({
   warnings,
   availableDirections = [],
   generatableDirections = [],
+  contextInjectionActive = false,
   neighborNames = {},
   onMove,
   onEditWorld,
@@ -203,7 +205,8 @@ const WorldEnginePanel: React.FC<WorldEnginePanelProps> = ({
         )}
         <div className="worldengine-panel__status">
           <p className="worldengine-panel__muted">
-            Viewer status: <strong>{statusLabel}</strong>
+            Status: <strong>{statusLabel}</strong>
+            {runtimeStatus === "ready" && contextInjectionActive ? " • injecting" : ""}
           </p>
         </div>
       </div>

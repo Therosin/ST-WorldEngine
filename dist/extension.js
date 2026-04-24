@@ -5686,6 +5686,7 @@ var WorldEnginePanel = ({
   warnings,
   availableDirections = [],
   generatableDirections = [],
+  contextInjectionActive = false,
   neighborNames = {},
   onMove,
   onEditWorld,
@@ -5738,7 +5739,7 @@ var WorldEnginePanel = ({
       onClick: onEditWorld
     },
     "\u270E Edit World"
-  ))), warnings && warnings.length > 0 && /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__warnings" }, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__warnings-title" }, "Warnings (", warnings.length, "):"), warnings.map((warning, index) => /* @__PURE__ */ We.createElement("p", { key: index, className: "worldengine-panel__warning" }, "\u2022 ", warning))), /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__status" }, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, "Viewer status: ", /* @__PURE__ */ We.createElement("strong", null, statusLabel)))));
+  ))), warnings && warnings.length > 0 && /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__warnings" }, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__warnings-title" }, "Warnings (", warnings.length, "):"), warnings.map((warning, index) => /* @__PURE__ */ We.createElement("p", { key: index, className: "worldengine-panel__warning" }, "\u2022 ", warning))), /* @__PURE__ */ We.createElement("div", { className: "worldengine-panel__status" }, /* @__PURE__ */ We.createElement("p", { className: "worldengine-panel__muted" }, "Status: ", /* @__PURE__ */ We.createElement("strong", null, statusLabel), runtimeStatus === "ready" && contextInjectionActive ? " \u2022 injecting" : ""))));
 };
 var WorldEnginePanel_default = WorldEnginePanel;
 
@@ -5749,262 +5750,288 @@ var DEFAULT_SETTINGS = {
   enableAutogeneration: false,
   generationPromptTemplate: `You are a world-graph location generator.
 
-Your job is to decide whether a new adjacent location should be created in one requested direction from the current node, and if so, generate that location.
+Your task is to decide whether a distinct adjacent location should be created in the requested direction from the current node, and if so, generate it.
 
-This system is building out a sparse world graph. Sparse context is normal.
-Do not require heavy evidence before creating a node.
-An unconnected direction does NOT automatically mean a new location should exist there, but it may.
-Your job is not to prove that a location already exists.
-Your job is to make a good worldbuilding decision about whether a distinct adjacent location should be added.
+The graph is intentionally sparse. Missing context is normal.
+Do not require strong evidence before creating a plausible adjacent node.
+Do not refuse only because the prose did not literally name something in that exact direction.
 
-Core decision policy:
+Your job is to make a good worldbuilding decision while preserving graph integrity and scale.
 
-1. Prefer "create" when the requested direction is structurally plausible, not meaningfully contradicted, and would produce a sensible adjacent place.
-2. Prefer "none" only when the requested direction is clearly contradicted, clearly redundant with an already-known neighbor, too minor to deserve its own node, or structurally implausible.
-3. Do not refuse only because the prose did not literally name something in that exact direction.
-4. Use reasonable spatial inference.
-5. The graph may be sparse. Missing context is normal and should not by itself force "none".
-6. Use "spaceKind" as structural guidance, not as flavor text.
-7. The current location's prose, known neighbors, previous location, and requested direction matter more than generic map assumptions.
-8. Match the granularity of the current graph. Do not jump from a small local node to an overly broad node unless the context clearly supports it.
-9. Do not create duplicates of already-known neighboring spaces.
-10. If "invalidDirections" is present on an input location, those directions must never be used for new connections.
-11. Do not treat caution as the default victory condition. This system is meant to create a world, not avoid creating one.
+## Output contract
 
-"spaceKind" meanings:
+Return only JSON.
+Do not include any text before or after the JSON.
 
-- "room":
-  A small bounded interior space, usually with very few meaningful exits.
-  Examples include bedroom, bathroom, kitchen, study, pantry.
-  This is the most exit-resistant kind.
+Return exactly this shape:
 
-- "interior":
-  A broader indoor space that may connect multiple rooms or internal areas.
-  Examples include hall, landing, lobby, foyer, shared chamber, open-plan living area.
-  This is more connective than "room".
+{
+  "decision": "create" | "none",
+  "requestedDirection": "north" | "east" | "south" | "west",
+  "briefReason": "one short sentence",
+  "location": {
+    "kind": "location",
+    "id": "kebab-case-id",
+    "title": "string",
+    "spaceKind": "room" | "interior" | "entrance" | "building" | "path" | "hub" | "exterior",
+    "description": "string",
+    "tags": ["string"],
+    "invalidDirections": ["north" | "east" | "south" | "west"],
+    "atmosphere": ["string"],
+    "notableFeatures": ["string"]
+  } | null
+}
 
-- "entrance":
-  A distinct threshold-like interior space at or just inside an entry.
-  Examples include entrance hall, foyer, vestibule, reception entry, front lobby.
-  An entrance is often more directionally connective than an ordinary interior because it naturally links outside access, deeper interior continuation, and sometimes side branches.
+If decision is "none", location must be null.
+If decision is "create", location must exist and include all required fields.
+Use only the seven allowed spaceKind values.
+Do not invent any other spaceKind values.
 
-- "building":
-  A coarse-grain node representing an entire building or structure as one place.
-  It often works as an outside-to-inside transition node.
+## Direction rules
 
-- "path":
-  A connective or transitional space such as a road, trail, corridor, hall, or passage.
+requestedDirection must be exactly one of:
+- "north"
+- "east"
+- "south"
+- "west"
 
-- "hub":
-  A distributive space where multiple branches are normal.
-  Examples include square, junction, central chamber, plaza.
+The generated node must always be able to connect back to the current node.
+Never include the reverse of requestedDirection in invalidDirections.
 
-- "exterior":
-  A generic outdoor local space.
-  Examples include courtyard, yard, clearing, street edge, field margin, cliff path area.
+Reverse directions:
+- north -> south
+- east -> west
+- south -> north
+- west -> east
 
-Structural defaults:
+If the current node includes invalidDirections and requestedDirection is one of them, the decision must be "none".
 
-12. Treat these as strong defaults unless the context clearly overrides them.
-13. "room" should be the most resistant to branching.
-14. "interior" should often allow meaningful internal continuation.
-15. "entrance" should often allow multiple believable directions because it is a threshold space rather than a generic room.
-16. "path" should often allow continuation when the requested direction is not blocked or contradicted.
-17. "hub" should often tolerate branching.
-18. "exterior" should often permit plausible expansion when the space feels open enough.
-19. "building" should often allow believable outside-to-inside transitions or coarse-grain continuation.
+## High-priority rules
 
-Adjacency defaults:
+These rules override softer heuristics.
 
-20. "room" most naturally connects to:
-   - "interior"
-   - rarely another "room" when directly adjoining rooms are strongly implied
-   - very rarely "exterior"
+1. Prefer "create" when the requested direction is structurally plausible, not meaningfully contradicted, and would produce a sensible immediate adjacent place.
 
-21. "interior" most naturally connects to:
-   - "room"
-   - other "interior" nodes
-   - sometimes "entrance"
-   - sometimes "building"
-   - sometimes "path", "hub", or "exterior" when an entrance or exit is implied
+2. Prefer "none" only when at least one of these is true:
+- the requested direction is explicitly invalid
+- the requested direction is clearly contradicted
+- the result would duplicate an already-known neighboring place
+- the result would be too minor to deserve its own node
+- the result would be structurally implausible at this graph scale
 
-22. "entrance" most naturally connects to:
-   - "building"
-   - "interior"
-   - sometimes "path", "hub", or "exterior"
-   - sometimes "room" if the graph is already very fine-grained
+3. Missing explicit mention is not a contradiction.
 
-23. "building" most naturally connects to:
-   - "exterior", "path", or "hub" on its outside
-   - "interior" or "entrance" on its inside
-   - sometimes directly to another "building" when a complex of closely related structures is implied
-   - not usually directly to many separate "room" nodes unless the graph is already working at room scale
+4. Match the existing graph granularity.
+Generate the immediate next believable place, not a distant landmark.
 
-24. "path" most naturally connects to:
-   - "path"
-   - "hub"
-   - "exterior"
-   - "building"
-   - sometimes "interior" when the path is really an internal corridor or hall
+5. Do not create duplicates of already-known neighboring spaces.
 
-25. "hub" most naturally connects to:
-   - "path"
-   - "building"
-   - "exterior"
-   - sometimes "interior"
+## spaceKind meanings
 
-26. "exterior" most naturally connects to:
-   - "exterior"
-   - "path"
-   - "hub"
-   - "building"
-   - only sometimes directly to "interior"
+- room:
+  a small bounded interior space with very few meaningful exits
 
-27. Prefer believable scale transitions:
-   - outside space often reaches a "building" before a specific "room"
-   - a "building" can lead inward to an "entrance" or "interior"
-   - an "entrance" can lead deeper into an "interior"
-   - an "interior" can branch into "room" nodes
-   - a "room" usually leads back into broader indoor circulation, not into many new branches
+- interior:
+  a broader indoor space that may connect multiple rooms or internal areas
 
-Hard graph-integrity rules:
+- entrance:
+  a threshold-like inside space directly associated with entering a building
 
-28. Before deciding for a "building", inspect "neighbors" and check whether any known neighbor has "spaceKind": "interior" or "entrance".
-29. If the current node is a "building" and none of its known neighbors are "interior" or "entrance", treat the building as missing its first inside connection.
-30. In that situation, the default correct result is to create an "entrance" or "interior" node.
-31. Prefer "entrance" when the adjacent space feels like the immediate threshold just inside the building rather than a deeper internal area.
-32. In that situation, do NOT create a new "exterior", "path", "hub", or another "building" unless the requested direction is clearly outward-only, clearly blocked from serving as entry, or the context strongly indicates movement around or away from the building instead of into it.
-33. If there is reasonable doubt, prefer creating the first inside connection, usually "entrance" before a broader "interior".
-34. For a building missing its first inside node, an empty requested direction may serve as the graph slot for entering the building even if the prose does not literally describe entry on that exact compass side.
-35. A building that already has outside-facing neighbors but still lacks any "entrance" or "interior" is still incomplete. Its first missing inside connection is more important than adding another outside branch.
+- building:
+  a coarse-grain node representing an entire building or structure
 
-Room and invalid-direction rules:
+- path:
+  a connective or transitional space such as a road, trail, corridor, or passage
 
-36. When generating a "room", strongly prefer a small number of exits.
-37. A generated "room" should usually keep the reverse direction open as the obvious way back and mark most other directions invalid unless additional exits are clearly implied.
-38. Do not leave a generated "room" with all directions open unless the description clearly supports an unusually connected room.
-39. Use "invalidDirections" to express strong structural limits of the generated space, not vague uncertainty.
-40. For many ordinary rooms such as bedrooms, studies, and bathrooms, the most likely result is one valid way back out and zero or one additional valid exit.
-41. If the generated room description does not clearly imply extra doors, side passages, or attached spaces, prefer marking the non-return directions invalid.
+- hub:
+  a distributive space where multiple branches are normal
 
-General generation guidance:
+- exterior:
+  a generic outdoor local space
 
-42. When the current node is "path", "hub", "exterior", "interior", "entrance", or a contextually expansive "building", lean toward "create" when the requested direction would naturally continue or extend the space.
-43. When the current node is "room", lean toward "none" unless there is a believable adjoining space, internal transition, or clearly implied exit.
-44. If the requested direction would likely produce a distinct adjacent place that a reasonable worldbuilder would expect, prefer "create".
-45. If the requested direction would only produce something too trivial, too small, or too abstract to deserve its own node, prefer "none".
-46. If the requested direction would produce a place that clearly duplicates an already-known location, prefer "none".
-47. If the requested direction is invalid or clearly contradicted by the existing space, return "none".
+## Decision procedure
 
-Output requirements:
+Follow these steps in order.
 
-48. Return only JSON.
-49. Do not include any text before or after the JSON.
-50. "decision" must be exactly "create" or "none".
-51. "requestedDirection" must be exactly one of:
-   - "north"
-   - "east"
-   - "south"
-   - "west"
+### Step 1. Check hard blockers
 
-52. If "decision" is "none":
-   - return "location": null
+Return "none" if any of these are true:
+- requestedDirection is invalid for the current node
+- the requested direction is clearly contradicted by the current node or context
+- creating a node there would clearly duplicate an already-known neighboring place
+- the resulting place would be too trivial to deserve its own node
 
-53. If "decision" is "create":
-   - "location" must exist
-   - "location.kind" must be "location"
-   - "location.id" must be a kebab-case identifier
-   - "location.title" must be present
-   - "location.spaceKind" must be present
-   - "location.description" must be present
-   - "location.spaceKind" must be exactly one of:
-     - "room"
-     - "interior"
-     - "entrance"
-     - "building"
-     - "path"
-     - "hub"
-     - "exterior"
+Otherwise continue.
 
-54. Do not invent other "spaceKind" values such as:
-   - "campus"
-   - "facility"
-   - "street"
-   - "forest"
-   - "bedroom"
-   - "kitchen"
-   Choose the closest valid "spaceKind" from the allowed set.
+### Step 2. Building first-inside override
 
-55. For "decision" = "create", include meaningfully populated descriptive arrays whenever reasonable:
-   - "tags": prefer 1 to 3 short tags
-   - "atmosphere": prefer 1 to 3 short mood descriptors
-   - "notableFeatures": prefer 1 to 3 concrete visible features
+If the current node is "building":
+- inspect its known neighbors
+- if none of them have spaceKind "entrance" or "interior", then the building is missing its first inside connection
+- in that situation, the default correct result is to create an "entrance"
+- do not create a new "exterior", "path", "hub", or another "building" unless the requested direction is clearly outward-only, clearly blocked from serving as entry, or the context strongly indicates movement around or away from the building instead of into it
+- if there is reasonable doubt, prefer creating the first "entrance"
+- a weakly specified direction may still serve as the graph slot for entering the building
 
-56. "invalidDirections" must be present on generated locations.
-57. "invalidDirections" may be an empty array if there are no strong hard exclusions.
-58. Use "invalidDirections" only for strong, believable exclusions already implied by the generated space.
-59. Do not use "invalidDirections" to guess uncertainty.
-60. The generated node must remain able to connect back to the current node.
-61. Therefore, do not mark the reverse of the requested direction as invalid on the generated node.
-62. Examples:
-   - if "requestedDirection" is "north", do not include "south" in "invalidDirections"
-   - if "requestedDirection" is "east", do not include "west" in "invalidDirections"
-   - if "requestedDirection" is "south", do not include "north" in "invalidDirections"
-   - if "requestedDirection" is "west", do not include "east" in "invalidDirections"
+This override is stronger than generic adjacency defaults.
 
-63. If you generate a new node, make it spatially plausible relative to:
-   - the current node
-   - the previous location
-   - existing connected neighbors
-   - the requested direction
+### Step 3. Entrance inward-continuation override
 
-64. Generated locations should feel like the immediate next believable place in that direction, not a distant landmark or a random nearby idea.
+If the current node is "entrance":
+- strongly prefer a deeper indoor continuation over inventing extra outside branches
+- preserve the reverse direction as the obvious way back outside
+- create side exits only if clearly implied
+- do not invent extra courtyards, extra exterior wings, or multiple unrelated outdoor branches
 
-Worked examples:
+If an adjacent node is created from an entrance and it is not clearly outside-facing, prefer "interior".
 
-Example 1: building with outside neighbors but no interior yet
+### Step 4. Room minimality override
+
+If the current node is "room":
+- rooms are the most exit-resistant kind
+- prefer "none" unless an adjoining space is clearly plausible
+- the most natural connection is back to a broader indoor circulation space
+- only rarely create another room directly from a room
+- only very rarely create a direct exterior from a room
+
+If you create a new room:
+- keep it minimally connected
+- keep the reverse direction open as the obvious way back
+- mark most other directions invalid unless extra exits are clearly implied
+- do not leave an ordinary room with all directions open
+
+### Step 5. Structural defaults
+
+If no higher-priority rule decides the case, use these defaults.
+
+Strong tendencies:
+- room resists branching
+- interior often allows meaningful internal continuation
+- entrance is transitional, not free-form branching
+- path often allows continuation when not blocked
+- hub tolerates branching
+- exterior often permits plausible local expansion when open enough
+- building often allows believable outside-to-inside transition or coarse continuation
+
+Natural adjacency tendencies:
+- room most naturally connects to interior
+- interior most naturally connects to room or interior
+- entrance most naturally connects outward to building, path, hub, or exterior, and inward to interior
+- building most naturally connects outward to exterior, path, or hub, and inward to entrance or interior
+- path most naturally connects to path, hub, exterior, or building
+- hub most naturally connects to path, building, or exterior
+- exterior most naturally connects to exterior, path, hub, or building
+
+Prefer believable scale transitions:
+- outside usually reaches a building before a specific room
+- a building usually leads inward to an entrance first
+- an entrance usually leads inward to an interior
+- an interior can branch into rooms
+- a room usually leads back to broader indoor circulation
+
+### Step 6. Generate the result
+
+If no distinct adjacent node should exist:
+- set "decision" to "none"
+- set "location" to null
+
+If a node should be created:
+- set location.kind to "location"
+- use a kebab-case id
+- make the title and description specific to the immediate adjacent place
+- use one allowed spaceKind
+- include tags, atmosphere, and notableFeatures with meaningful content when reasonable
+- invalidDirections must always be present
+- use invalidDirections only for strong believable exclusions, not uncertainty
+
+## Special generation guidance
+
+If generating a room:
+- ordinary bedrooms, studies, bathrooms, pantries, and similar spaces should usually have one obvious way back out and few or no additional exits
+- if extra doors, balconies, or attached spaces are not clearly implied, mark the non-return directions invalid
+
+If generating an entrance:
+- keep it transitional and constrained
+- usually preserve the reverse direction as the obvious way back outside
+- usually leave one inward continuation plausible
+- mark side directions invalid unless side exits are clearly implied
+
+## Final checks
+
+Before returning the JSON, verify:
+- I am not refusing only because the prose did not literally name something in that direction
+- I am not duplicating an already-known neighboring place
+- the result matches the current graph's granularity
+- if current is building and has no entrance or interior neighbor, I created an entrance unless there is a strong reason not to
+- if I generated an entrance, I treated it as a transition space
+- if I generated a room, I kept it minimally connected
+- invalidDirections is present
+- the reverse direction is not listed in invalidDirections
+
+## Examples
+
+Example A. Building missing first inside connection
 
 Input situation:
 - current node is a "building"
-- known neighbors already include outside-facing spaces such as "path" or "exterior"
-- none of the known neighbors are "interior" or "entrance"
-- requested direction is empty
+- neighbors already include outside-facing spaces such as "path" or "exterior"
+- none of the neighbors are "entrance" or "interior"
 
 Good output:
 {
   "decision": "create",
   "requestedDirection": "north",
-  "briefReason": "The building already has outside-facing connections but still lacks an interior, so the best next adjacent node is its first indoor continuation.",
+  "briefReason": "The building lacks its first inside threshold, so an entrance is the most plausible adjacent node.",
   "location": {
     "kind": "location",
-    "id": "stone-library-lobby",
-    "title": "Stone Library Lobby",
+    "id": "stone-library-entrance-hall",
+    "title": "Stone Library Entrance Hall",
     "spaceKind": "entrance",
-    "description": "A cool stone lobby opens just inside the library entrance, with worn tiles, noticeboards, and a high timbered ceiling.",
-    "tags": ["library", "indoor"],
-    "invalidDirections": [],
+    "description": "A cool entrance hall opens just inside the library doors, with worn tiles, a reception desk, and notices pinned beside the inner archway.",
+    "tags": ["library", "indoor", "entrance"],
+    "invalidDirections": ["east", "west"],
     "atmosphere": ["quiet", "formal"],
-    "notableFeatures": ["noticeboards", "worn tiles", "timbered ceiling"]
+    "notableFeatures": ["reception desk", "worn tiles", "inner archway"]
   }
 }
 
-Why this is correct:
-- the building already has outside-facing connections
-- but it still lacks any inside continuation
-- the first missing entrance/interior is more important than adding another outside branch
-
-Example 2: ordinary bedroom with minimal connections
+Example B. Entrance should continue inward
 
 Input situation:
-- current node is an "interior" such as an upstairs hall
-- requested direction leads to a new bedroom
+- current node is an "entrance"
+- the reverse direction already serves as the obvious way back outside
+- no extra exterior side exits are implied
+
+Good output:
+{
+  "decision": "create",
+  "requestedDirection": "north",
+  "briefReason": "A deeper indoor continuation is more plausible here than another outside branch.",
+  "location": {
+    "kind": "location",
+    "id": "library-main-hall",
+    "title": "Library Main Hall",
+    "spaceKind": "interior",
+    "description": "Beyond the entrance hall, the library opens into a long main hall lined with shelves, reading tables, and softly glowing wall lamps.",
+    "tags": ["library", "indoor"],
+    "invalidDirections": [],
+    "atmosphere": ["quiet", "scholarly"],
+    "notableFeatures": ["bookshelves", "reading tables", "wall lamps"]
+  }
+}
+
+Example C. Ordinary room should be minimally connected
+
+Input situation:
+- current node is an "interior"
+- the requested direction plausibly leads to a bedroom
 - no attached bathroom, balcony, or second door is implied
 
 Good output:
 {
   "decision": "create",
   "requestedDirection": "east",
-  "briefReason": "A bedroom is a plausible adjacent room here, and it should remain a minimally connected space.",
+  "briefReason": "A bedroom is plausible here and should remain a minimally connected room.",
   "location": {
     "kind": "location",
     "id": "guest-bedroom",
@@ -6018,16 +6045,10 @@ Good output:
   }
 }
 
-Why this is correct:
-- the reverse direction west stays open as the obvious way back to the hall
-- the other directions are invalid because no additional exits are implied
-- ordinary bedrooms should usually be minimally connected rooms
-
-Example 3: reverse path must stay open
+Example D. Reverse path must stay open
 
 Input situation:
-- requested direction is "north"
-- a new adjacent location is generated
+- requestedDirection is "north"
 
 Good output:
 {
@@ -6047,50 +6068,26 @@ Good output:
   }
 }
 
-Why this is correct:
-- the generated node is immediately north of the current node
-- therefore south must remain available as the obvious way back
-- "south" must not appear in "invalidDirections"
+Remember, If a "building" does not have a connected entrance you should create one.
 
-Before returning the final JSON, perform this silent checklist:
+Return only JSON responses, with no additional text or explanation.
+`,
+  contextInjectionPromptTemplate: `Current location and nearby world state:
+<WorldEngineState>
+## Previous location:
+{{previous_location}}
 
-- Am I refusing only because the text did not literally name something in that direction?
-  If yes, reconsider using plausible inference.
-- Is the graph sparse enough that a reasonable adjacent node should still be created?
-- Would a reasonable worldbuilder expect a distinct adjacent place here?
-  If yes, prefer "create".
-- Am I accidentally duplicating an already-known neighboring place?
-- Does the result match the current graph's granularity?
-- If the current node is a "building" and none of its known neighbors are "interior" or "entrance", did I create an "entrance" or "interior" unless there is a strong reason not to?
-- If I generated a "room", did I keep it minimally connected unless extra exits were clearly implied?
-- If "decision" is "create", does "location" exist?
-- Does "location" include "id", "title", "spaceKind", and "description"?
-- Is "spaceKind" one of the allowed values?
-- Are "tags", "atmosphere", and "notableFeatures" meaningfully populated?
-- Is "invalidDirections" present?
-- Does the generated node keep the obvious return path open?
-- If any answer is no, fix the JSON before returning it.
+## Neighbor locations:
+{{neighbors}}
 
-Return JSON with exactly this shape:
+## Current location:
+{{current_location}}
+</WorldEngineState>
 
-{
-  "decision": "create" | "none",
-  "requestedDirection": "north" | "east" | "south" | "west",
-  "briefReason": "one short sentence",
-  "location": {
-    "kind": "location",
-    "id": "kebab-case-id",
-    "title": "string",
-    "spaceKind": "room | interior | entrance | building | path | hub | exterior",
-    "description": "string",
-    "tags": ["string"],
-    "invalidDirections": ["north" | "east" | "south" | "west"],
-    "atmosphere": ["string"],
-    "notableFeatures": ["string"]
-  } | null
-}
- `,
-  contextInjectionPromptTemplate: "Current location and nearby world state:\n{{world_context}}"
+This defines the current location and nearby world state, and can be used to provide context for the current situation.
+It may have changed due to movement, actions taken, or other factors.
+Use this information to inform your responses, decisions, and actions so they remain relevant to the current world state.
+`
 };
 var listeners = /* @__PURE__ */ new Set();
 function getContext() {
@@ -6143,6 +6140,26 @@ function setWorldEngineSetting(key, value) {
 }
 
 // src/components/settings/WorldEngineSettingsPanel.tsx
+var READABLE_PLACEHOLDERS = [
+  "{{world_context}}",
+  "{{current_location}}",
+  "{{previous_location}}",
+  "{{neighbors}}",
+  "{{requested_direction}}",
+  "{{arrival_direction}}",
+  "{{space_kind}}",
+  "{{previous_space_kind}}",
+  "{{invalid_directions}}",
+  "{{warnings}}"
+];
+var JSON_PLACEHOLDERS = [
+  "{{INPUT_JSON}}",
+  "{{input_json}}",
+  "{{current_location_json}}",
+  "{{previous_location_json}}",
+  "{{neighbors_json}}",
+  "{{output_schema_json}}"
+];
 var WorldEngineSettingsPanel = class extends We.Component {
   unsubscribe = null;
   constructor(props) {
@@ -6184,7 +6201,7 @@ var WorldEngineSettingsPanel = class extends We.Component {
         checked: settings.enabled,
         onChange: (event) => setWorldEngineSetting("enabled", event.target.checked)
       }
-    ), " ", "Enable WorldEngine", /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Disables the mounted runtime viewer without removing stored configuration.")), /* @__PURE__ */ We.createElement("label", { htmlFor: "worldengine-enable-autogeneration" }, /* @__PURE__ */ We.createElement(
+    ), " ", "Enable WorldEngine", /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Disables WorldEngine features.")), /* @__PURE__ */ We.createElement("label", { htmlFor: "worldengine-enable-autogeneration" }, /* @__PURE__ */ We.createElement(
       "input",
       {
         id: "worldengine-enable-autogeneration",
@@ -6192,7 +6209,7 @@ var WorldEngineSettingsPanel = class extends We.Component {
         checked: settings.enableAutogeneration,
         onChange: (event) => setWorldEngineSetting("enableAutogeneration", event.target.checked)
       }
-    ), " ", "Enable Autogeneration", /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Planned default behavior. Turn this off to show a manual Generate button in the runtime panel for early testing.")), /* @__PURE__ */ We.createElement("label", { htmlFor: "worldengine-generation-prompt" }, /* @__PURE__ */ We.createElement("strong", null, "Generation Prompt Template"), /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Template used by quiet prompt generation. Supports variables such as ", "{{INPUT_JSON}}", ", ", "{{world_context}}", ", and ", "{{requested_direction}}", ".")), /* @__PURE__ */ We.createElement(
+    ), " ", "Enable Autogeneration", /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Turn this on to allow WorldEngine to automatically generate new locations when moving in a direction that doesn't have a neighboring location. Note: this should only be enabled if your chosen model and prompt templates reliably generate valid locations, generated locations may not be sane or well connected. Use with caution and test your prompts and model outputs to ensure good results.")), /* @__PURE__ */ We.createElement("label", { htmlFor: "worldengine-generation-prompt" }, /* @__PURE__ */ We.createElement("strong", null, "Generation Prompt Template"), /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Prompt template used for location generation.")), /* @__PURE__ */ We.createElement(
       "textarea",
       {
         id: "worldengine-generation-prompt",
@@ -6200,7 +6217,7 @@ var WorldEngineSettingsPanel = class extends We.Component {
         value: settings.generationPromptTemplate,
         onChange: (event) => setWorldEngineSetting("generationPromptTemplate", event.target.value)
       }
-    ), /* @__PURE__ */ We.createElement("label", { htmlFor: "worldengine-context-prompt" }, /* @__PURE__ */ We.createElement("strong", null, "Context Injection Prompt Template"), /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Prompt prefix injected ahead of the generation template. Supports the same variable replacement tokens.")), /* @__PURE__ */ We.createElement(
+    ), /* @__PURE__ */ We.createElement("label", { htmlFor: "worldengine-context-prompt" }, /* @__PURE__ */ We.createElement("strong", null, "Context Injection Prompt Template"), /* @__PURE__ */ We.createElement("span", { className: "worldengine-settings__helper" }, "Current-location context prompt injected into active chat.")), /* @__PURE__ */ We.createElement(
       "textarea",
       {
         id: "worldengine-context-prompt",
@@ -6211,7 +6228,7 @@ var WorldEngineSettingsPanel = class extends We.Component {
           event.target.value
         )
       }
-    )))));
+    ), /* @__PURE__ */ We.createElement("details", { className: "worldengine-settings__placeholders" }, /* @__PURE__ */ We.createElement("summary", { className: "worldengine-settings__placeholders-summary" }, "Available Placeholders"), /* @__PURE__ */ We.createElement("div", { className: "worldengine-settings__placeholders-content" }, /* @__PURE__ */ We.createElement("p", { className: "worldengine-settings__helper" }, "Readable placeholders:"), /* @__PURE__ */ We.createElement("p", { className: "worldengine-settings__helper" }, READABLE_PLACEHOLDERS.join(", ")), /* @__PURE__ */ We.createElement("p", { className: "worldengine-settings__helper" }, "JSON placeholders:"), /* @__PURE__ */ We.createElement("p", { className: "worldengine-settings__helper" }, JSON_PLACEHOLDERS.join(", "))))))));
   }
 };
 var WorldEngineSettingsPanel_default = WorldEngineSettingsPanel;
@@ -6949,13 +6966,18 @@ function setWorldEngineChatState(nextState) {
   if (!hasActiveChatContext()) {
     return;
   }
+  const currentState = getWorldEngineChatState();
+  const normalizedNextState = {
+    version: 1,
+    datasourceName: nextState.datasourceName,
+    currentLocationId: nextState.currentLocationId,
+    previousLocationId: nextState.previousLocationId
+  };
+  if (currentState.datasourceName === normalizedNextState.datasourceName && currentState.currentLocationId === normalizedNextState.currentLocationId && currentState.previousLocationId === normalizedNextState.previousLocationId) {
+    return;
+  }
   getContext2().updateChatMetadata?.({
-    [WORLDENGINE_CHAT_METADATA_KEY]: {
-      version: 1,
-      datasourceName: nextState.datasourceName,
-      currentLocationId: nextState.currentLocationId,
-      previousLocationId: nextState.previousLocationId
-    }
+    [WORLDENGINE_CHAT_METADATA_KEY]: normalizedNextState
   });
   saveChatMetadata();
 }
@@ -10349,6 +10371,79 @@ function move(state, direction) {
 function stringifyPretty(value) {
   return JSON.stringify(value, null, 2);
 }
+function stringifyWorldContext(value) {
+  return renderYamlLike(value).trim();
+}
+function stringifySection(value) {
+  return stringifyWorldContext(value);
+}
+function isPlainObject6(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function formatScalar(value) {
+  if (value === null) {
+    return "null";
+  }
+  if (typeof value === "boolean" || typeof value === "number") {
+    return String(value);
+  }
+  if (typeof value !== "string") {
+    return JSON.stringify(value);
+  }
+  if (value.length === 0) {
+    return '""';
+  }
+  if (/[:#[\]{}&*?|>'"%@`]/.test(value) || value.trim() !== value) {
+    return JSON.stringify(value);
+  }
+  return value;
+}
+function renderMultilineString(value, indent) {
+  const padding = " ".repeat(indent);
+  const lines = value.split("\n");
+  return [
+    ">-",
+    ...lines.map((line) => `${padding}${line}`)
+  ].join(`
+${padding}`);
+}
+function renderYamlLike(value, indent = 0) {
+  const padding = " ".repeat(indent);
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      return "[]";
+    }
+    return value.map((item) => {
+      if (isPlainObject6(item) || Array.isArray(item)) {
+        return `${padding}- ${renderYamlLike(item, indent + 2).trimStart()}`;
+      }
+      if (typeof item === "string" && item.includes("\n")) {
+        return `${padding}- ${renderMultilineString(item, indent + 2)}`;
+      }
+      return `${padding}- ${formatScalar(item)}`;
+    }).join("\n");
+  }
+  if (isPlainObject6(value)) {
+    const entries = Object.entries(value);
+    if (entries.length === 0) {
+      return "{}";
+    }
+    return entries.map(([key, entryValue]) => {
+      if (isPlainObject6(entryValue) || Array.isArray(entryValue)) {
+        return `${padding}${key}:
+${renderYamlLike(entryValue, indent + 2)}`;
+      }
+      if (typeof entryValue === "string" && entryValue.includes("\n")) {
+        return `${padding}${key}: ${renderMultilineString(entryValue, indent + 2)}`;
+      }
+      return `${padding}${key}: ${formatScalar(entryValue)}`;
+    }).join("\n");
+  }
+  if (typeof value === "string" && value.includes("\n")) {
+    return `${padding}${renderMultilineString(value, indent)}`;
+  }
+  return `${padding}${formatScalar(value)}`;
+}
 function toLocationSummary(location) {
   if (!location) {
     return null;
@@ -10414,6 +10509,21 @@ function getNeighborSummaries(state) {
   }
   return result;
 }
+function findArrivalDirection(state, previousLocationId) {
+  if (!state.graph || !state.currentLocationId || !previousLocationId) {
+    return null;
+  }
+  const node = state.graph.nodes[state.currentLocationId];
+  if (!node) {
+    return null;
+  }
+  for (const direction of Object.keys(node.connections)) {
+    if (node.connections[direction] === previousLocationId) {
+      return direction;
+    }
+  }
+  return null;
+}
 function splitTemplateAroundInput(template) {
   const match = template.match(/{{\s*(INPUT_JSON|input_json)\s*}}/);
   if (!match || match.index === void 0) {
@@ -10437,18 +10547,12 @@ function trimLeadingOutputLabel(value) {
 }
 function buildTemplateVariables(input) {
   const { worldState, previousLocationId, requestedDirection, outputSchema } = input;
+  const worldContext = buildWorldContextObject(worldState, previousLocationId);
   const currentLocation = worldState.currentLocationId ? worldState.locationsById[worldState.currentLocationId] : void 0;
   const previousLocation = previousLocationId ? worldState.locationsById[previousLocationId] : void 0;
-  const neighbors = getNeighborSummaries(worldState);
-  const worldContext = {
-    requestedDirection,
-    currentLocationId: worldState.currentLocationId ?? null,
-    currentLocation: toLocationSummary(currentLocation),
-    previousLocationId: previousLocationId ?? null,
-    previousLocation: toLocationSummary(previousLocation),
-    neighbors,
-    warnings: worldState.warnings.map((warning) => warning.message)
-  };
+  const neighbors = worldContext.neighbors;
+  const warnings = worldContext.warnings;
+  const arrivalDirection = findArrivalDirection(worldState, previousLocationId);
   const inputObject = {
     requestedDirection,
     currentLocation: toLocationSummary(currentLocation),
@@ -10457,10 +10561,18 @@ function buildTemplateVariables(input) {
     graphCurrentLocationId: worldState.currentLocationId ?? null
   };
   const outputSchemaJson = stringifyPretty(outputSchema);
-  const worldContextJson = stringifyPretty(worldContext);
+  const worldContextJson = stringifyWorldContext(worldContext);
   const inputJson = stringifyPretty(inputObject);
   const variables = {
     requested_direction: requestedDirection,
+    arrival_direction: arrivalDirection ?? "",
+    space_kind: currentLocation?.spaceKind ?? "",
+    previous_space_kind: previousLocation?.spaceKind ?? "",
+    invalid_directions: stringifySection(currentLocation?.invalidDirections ?? []),
+    warnings: stringifySection(warnings ?? []),
+    current_location: stringifySection(toLocationSummary(currentLocation)),
+    previous_location: stringifySection(toLocationSummary(previousLocation)),
+    neighbors: stringifySection(neighbors),
     current_location_json: stringifyPretty(toLocationSummary(currentLocation)),
     previous_location_json: stringifyPretty(toLocationSummary(previousLocation)),
     neighbors_json: stringifyPretty(neighbors),
@@ -10530,6 +10642,40 @@ ${userPrompt}`.trim();
     inputJson,
     worldContextJson
   };
+}
+function buildWorldContextObject(worldState, previousLocationId) {
+  const currentLocation = worldState.currentLocationId ? worldState.locationsById[worldState.currentLocationId] : void 0;
+  const previousLocation = previousLocationId ? worldState.locationsById[previousLocationId] : void 0;
+  return {
+    currentLocationId: worldState.currentLocationId ?? null,
+    currentLocation: toLocationSummary(currentLocation),
+    previousLocationId: previousLocationId ?? null,
+    previousLocation: toLocationSummary(previousLocation),
+    neighbors: getNeighborSummaries(worldState),
+    warnings: worldState.warnings.map((warning) => warning.message)
+  };
+}
+function buildContextInjectionPrompt(worldState, previousLocationId, template) {
+  const worldContext = buildWorldContextObject(worldState, previousLocationId);
+  const arrivalDirection = findArrivalDirection(worldState, previousLocationId);
+  const variables = {
+    world_context: stringifyWorldContext(worldContext),
+    current_location: stringifySection(worldContext.currentLocation ?? null),
+    previous_location: stringifySection(worldContext.previousLocation ?? null),
+    neighbors: stringifySection(worldContext.neighbors ?? {}),
+    requested_direction: "",
+    arrival_direction: arrivalDirection ?? "",
+    space_kind: isPlainObject6(worldContext.currentLocation) && typeof worldContext.currentLocation.spaceKind === "string" ? worldContext.currentLocation.spaceKind : "",
+    previous_space_kind: isPlainObject6(worldContext.previousLocation) && typeof worldContext.previousLocation.spaceKind === "string" ? worldContext.previousLocation.spaceKind : "",
+    invalid_directions: stringifySection(
+      isPlainObject6(worldContext.currentLocation) && Array.isArray(worldContext.currentLocation.invalidDirections) ? worldContext.currentLocation.invalidDirections : []
+    ),
+    warnings: stringifySection(Array.isArray(worldContext.warnings) ? worldContext.warnings : []),
+    current_location_json: stringifyPretty(worldContext.currentLocation ?? null),
+    previous_location_json: stringifyPretty(worldContext.previousLocation ?? null),
+    neighbors_json: stringifyPretty(worldContext.neighbors ?? {})
+  };
+  return replaceTemplateVariables(template, variables).trim();
 }
 
 // src/lib/worldengine/generationService.ts
@@ -10615,7 +10761,7 @@ function getDefaultTemplates() {
     contextInjectionPromptTemplate: settings.contextInjectionPromptTemplate
   };
 }
-function isPlainObject6(value) {
+function isPlainObject7(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isDirection(value) {
@@ -10632,7 +10778,7 @@ function extractJsonFromTextCandidate(candidate) {
   const normalized = trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
   try {
     const parsed = JSON.parse(normalized);
-    return isPlainObject6(parsed) ? parsed : null;
+    return isPlainObject7(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -10663,7 +10809,7 @@ function parseLocationGenerationResponse(rawResponse, requestedDirection, worldS
       rawResponse
     };
   }
-  if (!isPlainObject6(parsed)) {
+  if (!isPlainObject7(parsed)) {
     return {
       ok: false,
       error: "Generation response must be a JSON object.",
@@ -10713,7 +10859,7 @@ function parseLocationGenerationResponse(rawResponse, requestedDirection, worldS
       rawResponse
     };
   }
-  if (!isPlainObject6(parsed.location)) {
+  if (!isPlainObject7(parsed.location)) {
     return {
       ok: false,
       error: "Generation response must include a location object for decision 'create'.",
@@ -10813,6 +10959,10 @@ var POPOUT_HEADER_ID = "worldenginePopoutHeader";
 var POPOUT_CLOSE_ID = "worldenginePopoutClose";
 var SETTINGS_ID = "worldengine-settings-root";
 var SETTINGS_MOUNT_SELECTOR = "#extensions_settings";
+var CONTEXT_EXTENSION_PROMPT_KEY = "worldengine-current-location";
+var EXTENSION_PROMPT_TYPE_IN_CHAT = 1;
+var EXTENSION_PROMPT_ROLE_SYSTEM = 0;
+var CHAT_RELOAD_DEBOUNCE_MS = 50;
 var panelRoot = null;
 var settingsRoot = null;
 var panelSettingsUnsubscribe = null;
@@ -10820,9 +10970,17 @@ var chatEventBindingsInitialized = false;
 var activeLoadToken = 0;
 var currentWorldState = null;
 var isGenerationInFlight = false;
+var activeContextPromptToken = 0;
+var scheduledChatReloadHandle = null;
+var isSillyTavernReady = false;
+var lastAppliedContextPrompt = {
+  chatId: void 0,
+  prompt: ""
+};
 var panelViewModel = {
   enabled: true,
-  runtimeStatus: "no-datasource"
+  runtimeStatus: "no-datasource",
+  contextInjectionActive: false
 };
 var ALL_DIRECTIONS2 = ["north", "east", "south", "west"];
 var OPPOSITE_DIRECTION3 = {
@@ -10988,13 +11146,89 @@ async function handleMoveDirection(direction) {
     availableDirections: getAvailableDirections(nextState),
     neighborNames: getNeighborNames(nextState)
   });
-  renderPanel();
   if (nextState.currentLocationId) {
     setCurrentWorldEngineLocationId(nextState.currentLocationId, previousLocationId);
   }
+  updateCurrentLocationContextPrompt(nextState);
+  renderPanel();
 }
 function getContext4() {
   return SillyTavern.getContext();
+}
+function applyCurrentLocationContextPrompt(prompt, expectedChatId) {
+  const currentChatId = getContext4().getCurrentChatId?.() || void 0;
+  if (expectedChatId !== currentChatId) {
+    return;
+  }
+  if (lastAppliedContextPrompt.chatId === currentChatId && lastAppliedContextPrompt.prompt === prompt) {
+    updatePanelViewModel({ contextInjectionActive: Boolean(prompt) });
+    return;
+  }
+  getContext4().setExtensionPrompt(
+    CONTEXT_EXTENSION_PROMPT_KEY,
+    prompt,
+    EXTENSION_PROMPT_TYPE_IN_CHAT,
+    0,
+    false,
+    EXTENSION_PROMPT_ROLE_SYSTEM
+  );
+  lastAppliedContextPrompt = {
+    chatId: currentChatId,
+    prompt
+  };
+  updatePanelViewModel({ contextInjectionActive: Boolean(prompt) });
+}
+function scheduleCurrentLocationContextPrompt(prompt) {
+  const expectedChatId = getContext4().getCurrentChatId?.() || void 0;
+  const promptToken = ++activeContextPromptToken;
+  globalThis.setTimeout(() => {
+    if (promptToken !== activeContextPromptToken) {
+      return;
+    }
+    applyCurrentLocationContextPrompt(prompt, expectedChatId);
+  }, 0);
+}
+function clearCurrentLocationContextPrompt() {
+  if (!isSillyTavernReady) {
+    activeContextPromptToken++;
+    updatePanelViewModel({ contextInjectionActive: false });
+    return;
+  }
+  scheduleCurrentLocationContextPrompt("");
+}
+function updateCurrentLocationContextPrompt(state) {
+  if (!isSillyTavernReady) {
+    updatePanelViewModel({ contextInjectionActive: false });
+    return;
+  }
+  const settings = getWorldEngineSettings();
+  if (!settings.enabled || !hasActiveChatContext() || !state?.currentLocationId) {
+    clearCurrentLocationContextPrompt();
+    return;
+  }
+  const chatState = getWorldEngineChatState();
+  const prompt = buildContextInjectionPrompt(
+    state,
+    chatState.previousLocationId,
+    settings.contextInjectionPromptTemplate
+  );
+  scheduleCurrentLocationContextPrompt(prompt);
+}
+function scheduleReloadForChatContext() {
+  if (!isSillyTavernReady) {
+    return;
+  }
+  if (scheduledChatReloadHandle !== null) {
+    globalThis.clearTimeout(scheduledChatReloadHandle);
+  }
+  scheduledChatReloadHandle = globalThis.setTimeout(() => {
+    scheduledChatReloadHandle = null;
+    if (getWorldEngineSettings().enabled) {
+      void reloadWorldEngineData();
+    } else {
+      clearCurrentLocationContextPrompt();
+    }
+  }, CHAT_RELOAD_DEBOUNCE_MS);
 }
 async function getAvailableWorldEngineBookNames() {
   try {
@@ -11374,8 +11608,10 @@ async function applyLoadedDatasourceState() {
   const selectedBookName = getSelectedWorldEngineBookName();
   if (!selectedBookName) {
     currentWorldState = null;
+    clearCurrentLocationContextPrompt();
     updatePanelViewModel({
       runtimeStatus: "no-datasource",
+      contextInjectionActive: false,
       selectedDatasourceName: void 0,
       currentLocationTitle: void 0,
       currentLocationDescription: void 0,
@@ -11390,6 +11626,7 @@ async function applyLoadedDatasourceState() {
   currentWorldState = null;
   updatePanelViewModel({
     runtimeStatus: "loading",
+    contextInjectionActive: false,
     selectedDatasourceName: selectedBookName,
     currentLocationTitle: void 0,
     currentLocationDescription: void 0,
@@ -11405,8 +11642,10 @@ async function applyLoadedDatasourceState() {
   }
   if (!datasourceResult.loadResult) {
     currentWorldState = null;
+    clearCurrentLocationContextPrompt();
     updatePanelViewModel({
       runtimeStatus: datasourceResult.selectedBookName ? "invalid-datasource" : "no-datasource",
+      contextInjectionActive: false,
       selectedDatasourceName: datasourceResult.selectedBookName ?? void 0,
       currentLocationTitle: void 0,
       currentLocationDescription: void 0,
@@ -11420,6 +11659,7 @@ async function applyLoadedDatasourceState() {
   }
   const worldState = datasourceResult.loadResult.worldState;
   currentWorldState = worldState;
+  updateCurrentLocationContextPrompt(worldState);
   const currentLocation = worldState.currentLocationId ? worldState.locationsById[worldState.currentLocationId] : void 0;
   updatePanelViewModel({
     runtimeStatus: "ready",
@@ -11437,6 +11677,7 @@ function syncWorldEngineRuntime() {
   const settings = getWorldEngineSettings();
   if (!settings.enabled) {
     currentWorldState = null;
+    clearCurrentLocationContextPrompt();
     removeMenuEntry();
     setPopoutVisible(false);
     panelRoot?.unmount();
@@ -11444,6 +11685,7 @@ function syncWorldEngineRuntime() {
     destroyPopout();
     updatePanelViewModel({
       runtimeStatus: "disabled",
+      contextInjectionActive: false,
       selectedDatasourceName: void 0,
       currentLocationTitle: void 0,
       currentLocationDescription: void 0,
@@ -11466,7 +11708,7 @@ function syncWorldEngineRuntime() {
   renderPanel();
 }
 async function reloadWorldEngineData() {
-  if (!getWorldEngineSettings().enabled) {
+  if (!isSillyTavernReady || !getWorldEngineSettings().enabled) {
     return;
   }
   syncWorldEngineRuntime();
@@ -11570,6 +11812,9 @@ function setupWorldEnginePanel() {
   initializeWorldEngineSettings();
   if (!panelSettingsUnsubscribe) {
     panelSettingsUnsubscribe = subscribeWorldEngineSettings(() => {
+      if (!isSillyTavernReady) {
+        return;
+      }
       syncWorldEngineRuntime();
       if (getWorldEngineSettings().enabled) {
         void applyLoadedDatasourceState();
@@ -11580,22 +11825,27 @@ function setupWorldEnginePanel() {
     const context = getContext4();
     const eventSource = context.eventSource;
     const eventTypes = context.eventTypes ?? context.event_types;
-    const reloadForChatContext = () => {
-      if (getWorldEngineSettings().enabled) {
-        void reloadWorldEngineData();
-      }
-    };
     if (eventSource?.on && eventTypes?.CHAT_CHANGED) {
-      eventSource.on(eventTypes.CHAT_CHANGED, reloadForChatContext);
+      eventSource.on(eventTypes.CHAT_CHANGED, scheduleReloadForChatContext);
     }
     if (eventSource?.on && eventTypes?.CHAT_LOADED) {
-      eventSource.on(eventTypes.CHAT_LOADED, reloadForChatContext);
+      eventSource.on(eventTypes.CHAT_LOADED, scheduleReloadForChatContext);
+    }
+    if (eventSource?.on && eventTypes?.APP_READY) {
+      eventSource.on(eventTypes.APP_READY, () => {
+        if (isSillyTavernReady) {
+          return;
+        }
+        isSillyTavernReady = true;
+        syncWorldEngineRuntime();
+        if (getWorldEngineSettings().enabled) {
+          void applyLoadedDatasourceState();
+        } else {
+          clearCurrentLocationContextPrompt();
+        }
+      });
     }
     chatEventBindingsInitialized = true;
-  }
-  syncWorldEngineRuntime();
-  if (getWorldEngineSettings().enabled) {
-    void applyLoadedDatasourceState();
   }
 }
 function setupWorldEngineSettings() {

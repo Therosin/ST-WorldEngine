@@ -82,7 +82,15 @@ interface SillyTavernContext {
     stopGeneration: () => void;
     getTokenCount: () => number;
     extensionPrompts: ExtensionPrompts;
-    setExtensionPrompt: (prompt: ExtensionPrompts) => void;
+    setExtensionPrompt: (
+        key: string,
+        value: string,
+        position: number,
+        depth: number,
+        scan?: boolean,
+        role?: number,
+        filter?: (() => boolean | Promise<boolean>) | null,
+    ) => void;
     updateChatMetadata: (metadata: ChatMetadata) => void;
     saveChat: () => void;
     openCharacterChat: (characterId: string) => void;
@@ -244,6 +252,9 @@ interface EventSource {
 interface EventTypes {
     APP_READY: string;
     EXTRAS_CONNECTED: string;
+    CHAT_CHANGED?: string;
+    CHAT_LOADED?: string;
+    GENERATION_ENDED?: string;
 }
 
 interface ExtensionPrompts {
